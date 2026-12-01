@@ -1206,9 +1206,13 @@ main {
       </div>
 
       <div class="eta-stack">
-        <div class="countdown" data-role="countdown">—</div>
-<div class="following" data-role="following" hidden></div>
-      </div>
+  <div class="train-item train-item--first">
+    <div class="countdown" data-role="countdown">—</div>
+    <p class="train-detail" data-role="firstDetail"></p>
+  </div>
+
+  <div class="following" data-role="following" hidden></div>
+</div>
 
       <p class="status" data-role="status" hidden></p>
 
@@ -2560,69 +2564,74 @@ const journeyTime = makeElement(
 
 // 後續班次全部顯示，不設定 3 班或 4 班的介面上限。
     // 已建立的行會重用；每秒只更新文字，不重建整個列表。
-    function renderFollowing(view, arrivals, state, now) {
-      if (!view.followingRows) {
-        view.followingRows = [];
-      }
+ // 每個後續班次：時間 + 自己的目的地。
+// 重用已建立的 DOM；每秒只更新文字。
+function renderFollowing(view, arrivals, state, now) {
+  if (!view.followingRows) {
+    view.followingRows = [];
+  }
 
-      const count = state.needsSelection
-        ? 0
-        : Math.max(0, arrivals.length - 1);
+  const count = state.needsSelection
+    ? 0
+    : Math.max(0, arrivals.length - 1);
 
-      view.following.hidden = count === 0;
+  view.following.hidden = count === 0;
 
-      for (let index = 0; index < count; index++) {
-        let row = view.followingRows[index];
+  for (let index = 0; index < count; index++) {
+    let row = view.followingRows[index];
 
-        if (!row) {
-          const element = makeElement("div", "following-row");
-          const main = makeElement("div", "following-main");
-          const label = makeElement("span", "following-label");
-          const value = makeElement("span", "following-value");
-          const detail = makeElement("p", "following-detail");
+    if (!row) {
+      const element = makeElement(
+        "div",
+        "following-row train-item"
+      );
 
-          main.append(label, value);
-          element.append(main, detail);
-          view.following.appendChild(element);
+      const main = makeElement("div", "following-main");
+      const value = makeElement("span", "following-value");
+      const detail = makeElement("p", "train-detail");
 
-          row = { element, label, value, detail };
-          view.followingRows.push(row);
-        }
+      main.appendChild(value);
+      element.append(main, detail);
+      view.following.appendChild(element);
 
-        const arrival = arrivals[index + 1];
-        const first = arrivals[0];
-
-        row.element.hidden = false;
-
-        text(row.label, `第 ${index + 2} 班`);
-        text(row.value, arrivalLabel(arrival, now, false));
-
-        // 終點或月台與第一班不同時，逐班標明。
-        // 避免東鐵／將軍澳綫等不同終點班次混淆。
-        const detailText = messages([
-          arrival.destination &&
-          arrival.destination !== first?.destination
-            ? `往 ${arrival.destination}`
-            : "",
-
-          arrival.platform &&
-          arrival.platform !== first?.platform
-            ? `${arrival.platform} 月台`
-            : ""
-        ]);
-
-        optional(row.detail, detailText);
-      }
-
-      // API 回傳班次減少時，隱藏多出的舊行。
-      for (
-        let index = count;
-        index < view.followingRows.length;
-        index++
-      ) {
-        view.followingRows[index].element.hidden = true;
-      }
+      row = { element, value, detail };
+      view.followingRows.push(row);
     }
+
+    const arrival = arrivals[index + 1];
+    const first = arrivals[0];
+
+    row.element.hidden = false;
+
+    text(row.value, arrivalLabel(arrival, now, false));
+
+    // 每班都顯示目的地，不再只顯示不同終點。
+    const destinationText = arrival.destination
+      ? `往 ${arrival.destination}`
+      : state.direction || view.direction.textContent;
+
+    // 月台與第一班不同時，額外提示。
+    const platformText =
+      arrival.platform &&
+      arrival.platform !== first?.platform
+        ? `${arrival.platform} 月台`
+        : "";
+
+    text(
+      row.detail,
+      messages([destinationText, platformText])
+    );
+  }
+
+  // API 回傳班次減少時，隱藏多出的舊欄。
+  for (
+    let index = count;
+    index < view.followingRows.length;
+    index++
+  ) {
+    view.followingRows[index].element.hidden = true;
+  }
+}
 
     function renderLeg(id, now = Date.now()) {
       const config = LEGS.get(id);
@@ -2704,7 +2713,17 @@ const journeyTime = makeElement(
         ]);
 
         optional(view.platform, platformText);
-
+// 第一班的目的地，與第一班倒數放在同一欄。
+text(
+  view.firstDetail,
+  first && !state.needsSelection
+    ? (
+        first.destination
+          ? `往 ${first.destination}`
+          : state.direction || config.directionLabel
+      )
+    : ""
+);
         text(view.countdown, mainText);
         view.countdown.classList.toggle("is-message", isMessage);
         view.countdown.classList.toggle("is-soon", soon);
@@ -3127,6 +3146,151 @@ const journeyTime = makeElement(
       font-size: 17px;
     }
   }
+  /* ===== 班次對齊：每班時間及目的地獨立一欄 ===== */
+
+.eta-card {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 350px);
+  align-items: center;
+  column-gap: 14px;
+}
+
+/* 第一班及所有後續班次共用同一個 grid */
+.eta-stack {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(76px, 1fr);
+  align-items: start;
+  gap: 10px;
+
+  min-width: 0;
+  max-width: 100%;
+  padding-bottom: 3px;
+
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* following 只保留作 JS 容器，不另佔一個排版格 */
+.eta-stack > .following {
+  display: contents;
+}
+
+/* 每班都有固定高度的時間列 */
+.eta-stack .train-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 38px auto;
+  align-items: end;
+  gap: 5px;
+
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-align: center;
+}
+
+/* 移除舊有班次之間的分隔點 */
+.eta-stack .following-row + .following-row::before {
+  content: none;
+}
+
+/* 第一班 */
+.eta-stack .countdown {
+  display: block;
+  align-self: end;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 2px;
+
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: -1px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 請選站等狀態 */
+.eta-stack .countdown.is-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  height: 38px;
+  max-width: none;
+  padding: 0;
+
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  white-space: normal;
+}
+
+/* 後續班次 */
+.eta-stack .following-main {
+  display: block;
+  align-self: end;
+  margin: 0;
+  padding-bottom: 4px;
+  text-align: center;
+}
+
+.eta-stack .following-value {
+  display: block;
+  color: var(--muted);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 每班目的地均固定在自己的時間下面 */
+.eta-stack .train-detail {
+  display: block;
+  align-self: start;
+
+  min-height: 18px;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+
+  color: var(--subtle);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
+  letter-spacing: 0;
+  text-align: center;
+
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 手機：班次放下一行，避免左邊路線名稱被迫窄 */
+@media (max-width: 540px) {
+  .eta-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .eta-stack {
+    width: 100%;
+    grid-auto-columns: minmax(72px, 1fr);
+    gap: 8px;
+  }
+
+  .eta-stack .countdown {
+    font-size: 29px;
+  }
+
+  .eta-stack .following-value {
+    font-size: 16px;
+  }
+}
 </style>
 
 <script>
