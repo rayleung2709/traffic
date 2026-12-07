@@ -3906,60 +3906,66 @@ try {
 })();
 </script>
 <!-- ===== 新增三段雙軌路線圖完 ===== -->
-<!-- ===== 開心小列車：示意行車動畫 ===== -->
+<!-- ===== 小列車 Debug 修正版 ===== -->
 <style>
-.rail-motion-note {
-  margin: 0;
-  padding: 8px 12px;
+.rail-debug-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
   border-top: 1px solid #34463c;
   background: #152119;
-  color: #c1e7cd;
-  font-size: 11px;
-  text-align: center;
 }
 
-.rail-moving-train {
+.rail-debug-message {
+  flex: 1 1 170px;
+  margin: 0;
+  color: #d0ebd7;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.rail-debug-toggle {
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 1px solid #64876b;
+  border-radius: 999px;
+  background: #254b32;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* 使用全新 class，避免舊版隱藏車仔的 CSS 影響。 */
+svg.rail-art .ray-debug-train {
+  display: inline !important;
+  visibility: visible !important;
   pointer-events: none;
 }
 
-.rail-moving-train .train-shadow {
-  fill: #000;
-  opacity: .35;
-}
-
-.rail-moving-train .train-body {
-  fill: #edf6f0;
-  stroke: #183c29;
+.ray-debug-train .ray-car-body {
+  fill: #fff;
+  stroke: #102d1c;
   stroke-width: 2;
 }
 
-.rail-moving-train .train-stripe {
-  fill: #20ae68;
+.ray-debug-train .ray-car-stripe {
+  fill: var(--rail, #20ae68);
 }
 
-.rail-moving-train .train-window {
-  fill: #153e53;
-  stroke: #90bed0;
-  stroke-width: .8;
+.ray-debug-train .ray-car-window {
+  fill: #164c68;
 }
 
-.rail-moving-train .train-lamp {
-  fill: #fff3a6;
+.ray-debug-train .ray-car-light {
+  fill: #ffe38b;
 }
 
-.rail-moving-train .train-tail {
-  fill: #ff746f;
-}
-
-.rail-moving-train .train-light-beam {
-  fill: #fff0a0;
-  opacity: .14;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rail-moving-train {
-    display: none;
-  }
+.ray-debug-train .ray-car-tail {
+  fill: #ff6464;
 }
 </style>
 
@@ -3968,269 +3974,330 @@ try {
   "use strict";
 
   const NS = "http://www.w3.org/2000/svg";
-  const reducedMotion = matchMedia(
-    "(prefers-reduced-motion: reduce)"
-  );
-
   const tracks = [];
-  const markedBoards = new Set();
+  const controls = [];
 
-  function node(tag, attributes = {}) {
+  const motionQuery = window.matchMedia
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+
+  // 尊重系統設定：減少動態時先顯示靜止車仔。
+  // 使用者仍然可以自行按「開始車仔」。
+  let playing = !motionQuery?.matches;
+  let userChoseMotion = false;
+  let frameId = null;
+  let lastTime = null;
+  let animationError = "";
+
+  function svgNode(tag, attributes = {}) {
     const element = document.createElementNS(NS, tag);
 
-    for (const [key, value] of Object.entries(attributes)) {
-      element.setAttribute(key, String(value));
+    for (const [name, value] of Object.entries(attributes)) {
+      element.setAttribute(name, String(value));
     }
 
     return element;
   }
 
+  function setText(element, value) {
+    if (element.textContent !== value) {
+      element.textContent = value;
+    }
+  }
+
   function makeTrain(svg, x, down) {
-    /*
-     * 外層負責移動，內層負責將上行車掉轉。
-     * 動畫只作裝飾，避免讀屏器當成實時位置。
-     */
-    const moving = node("g", {
-      class: "rail-moving-train",
+    const moving = svgNode("g", {
+      class: "ray-debug-train",
       "aria-hidden": "true"
     });
 
-    const train = node("g", {
-      transform: down ? "" : "rotate(180)"
+    const body = svgNode("g", {
+      transform: down ? "rotate(0)" : "rotate(180)"
     });
 
-    train.append(
-      node("path", {
-        d: "M -8 20 L -17 53 L 17 53 L 8 20 Z",
-        class: "train-light-beam"
-      }),
-
-      node("rect", {
-        x: -12, y: -24,
-        width: 28, height: 54,
+    body.append(
+      svgNode("rect", {
+        x: -15, y: -29,
+        width: 30, height: 58,
         rx: 10,
-        class: "train-shadow"
+        class: "ray-car-body"
       }),
-
-      node("rect", {
-        x: -13, y: -27,
-        width: 26, height: 54,
-        rx: 10,
-        class: "train-body"
+      svgNode("rect", {
+        x: -14, y: -3,
+        width: 28, height: 8,
+        class: "ray-car-stripe"
       }),
-
-      node("rect", {
-        x: -12, y: -3,
-        width: 24, height: 7,
-        class: "train-stripe"
-      }),
-
-      node("rect", {
-        x: -8, y: 8,
-        width: 16, height: 9,
+      svgNode("rect", {
+        x: -10, y: -20,
+        width: 20, height: 12,
         rx: 3,
-        class: "train-window"
+        class: "ray-car-window"
       }),
-
-      node("rect", {
-        x: -8, y: -18,
-        width: 16, height: 10,
-        rx: 2,
-        class: "train-window"
+      svgNode("rect", {
+        x: -10, y: 10,
+        width: 20, height: 10,
+        rx: 3,
+        class: "ray-car-window"
       }),
-
-      node("circle", {
-        cx: -7, cy: 21, r: 2.3,
-        class: "train-lamp"
+      svgNode("circle", {
+        cx: -8, cy: 24, r: 2.5,
+        class: "ray-car-light"
       }),
-
-      node("circle", {
-        cx: 7, cy: 21, r: 2.3,
-        class: "train-lamp"
+      svgNode("circle", {
+        cx: 8, cy: 24, r: 2.5,
+        class: "ray-car-light"
       }),
-
-      node("circle", {
-        cx: -7, cy: -22, r: 1.7,
-        class: "train-tail"
+      svgNode("circle", {
+        cx: -8, cy: -24, r: 2,
+        class: "ray-car-tail"
       }),
-
-      node("circle", {
-        cx: 7, cy: -22, r: 1.7,
-        class: "train-tail"
+      svgNode("circle", {
+        cx: 8, cy: -24, r: 2,
+        class: "ray-car-tail"
       })
     );
 
-    moving.appendChild(train);
+    moving.appendChild(body);
+
+    // 放到 SVG 最上層，唔會畀路軌或站點遮住。
     svg.appendChild(moving);
 
     return { element: moving, x, down };
   }
 
-  document.querySelectorAll("svg.rail-art").forEach(svg => {
-    if (svg.dataset.movingTrains === "true") return;
-
-    const board = svg.closest("details");
-    const box = svg.viewBox.baseVal;
-
-    if (!board || !box || box.height < 100) return;
-
-    svg.dataset.movingTrains = "true";
-
-    /*
-     * 車仔只喺各自 SVG 路段內行。
-     * 分開的轉車路段不會連成一班直通車。
-     */
-    const stations = svg.querySelectorAll(
-      "circle.rail-station"
-    ).length / 2;
-
-    tracks.push({
-      svg,
-      board,
-      height: box.height,
-      // 示意速度，並非實際車速或到站時間。
-      loopSeconds: Math.max(16, stations * 5),
-      progress: .12,
-      trains: [
-        makeTrain(svg, 140, true),
-        makeTrain(svg, 280, false)
-      ]
-    });
-
-    if (!markedBoards.has(board)) {
-      markedBoards.add(board);
-
-      const note = document.createElement("p");
-      note.className = "rail-motion-note";
-      note.textContent =
-        "🚃 車仔係循環示意動畫，唔係實時位置；" +
-        "請以氣泡到站預報為準。";
-
-      const toolbar = board.querySelector(".ktl-toolbar");
-
-      if (toolbar) toolbar.after(note);
-      else board.appendChild(note);
-    }
-  });
-
-  if (!tracks.length) return;
-
-  let lastFrame = null;
-  let frameId = null;
-
-  function isOffline() {
-    return navigator.onLine === false ||
-      (typeof app !== "undefined" && app.offline);
+  function offline() {
+    return navigator.onLine === false;
   }
 
-  function canAnimate() {
-    return !document.hidden &&
-      !reducedMotion.matches &&
-      !isOffline() &&
+  function shouldRun() {
+    return playing &&
+      !animationError &&
+      !document.hidden &&
+      !offline() &&
       tracks.some(track => track.board.open);
   }
 
-  function draw(track) {
-    const margin = 32;
-    const distance = track.height - margin * 2;
-
-    for (const train of track.trains) {
-      // 兩邊錯開少少，唔會成日同一位置交會。
-      const progress = train.down
-        ? track.progress
-        : (track.progress + .43) % 1;
-
-      const y = train.down
-        ? margin + progress * distance
-        : track.height - margin - progress * distance;
-
-      train.element.setAttribute(
-        "transform",
-        `translate(${train.x} ${y.toFixed(2)})`
-      );
-
-      /*
-       * 路段兩端淡入淡出，避免循環時突然彈返起點。
-       */
-      const fade = Math.min(
-        1,
-        progress / .045,
-        (1 - progress) / .045
-      );
-
-      train.element.style.opacity = String(
-        Math.max(0, fade)
-      );
-    }
-  }
-
-  function frame(now) {
-    frameId = null;
-
-    if (!canAnimate()) {
-      lastFrame = null;
-      return;
-    }
-
-    const seconds = lastFrame === null
-      ? 0
-      : Math.min((now - lastFrame) / 1000, .1);
-
-    lastFrame = now;
-
+  function renderPositions() {
     for (const track of tracks) {
-      if (!track.board.open) continue;
+      const margin = 40;
+      const distance = Math.max(0, track.height - margin * 2);
 
-      track.progress = (
-        track.progress + seconds / track.loopSeconds
-      ) % 1;
+      for (const train of track.trains) {
+        const progress = train.down
+          ? track.progress
+          : (track.progress + 0.43) % 1;
 
-      draw(track);
+        const y = train.down
+          ? margin + progress * distance
+          : track.height - margin - progress * distance;
+
+        train.element.setAttribute(
+          "transform",
+          `translate(${train.x} ${y.toFixed(2)})`
+        );
+      }
     }
-
-    frameId = requestAnimationFrame(frame);
   }
 
-  function syncAnimation() {
-    if (!canAnimate()) {
-      if (frameId !== null) {
-        cancelAnimationFrame(frameId);
+  function updateControls() {
+    for (const control of controls) {
+      const count = tracks.filter(
+        track => track.board === control.board
+      ).length;
+
+      let status;
+
+      if (animationError) {
+        status = `動畫錯誤：${animationError}`;
+      } else if (offline()) {
+        status = "離線：車仔暫停";
+      } else if (!playing) {
+        status = motionQuery?.matches && !userChoseMotion
+          ? "系統設定減少動態：車仔靜止，可按掣開始"
+          : "車仔已暫停";
+      } else if (document.hidden) {
+        status = "頁面在背景：車仔暫停";
+      } else {
+        status = "車仔播放中";
       }
 
-      frameId = null;
-      lastFrame = null;
+      setText(
+        control.message,
+        `🚃 已建立 ${count * 2} 架車 · ${status}。` +
+        "示意動畫，唔係實時列車位置。"
+      );
+
+      setText(
+        control.button,
+        playing ? "⏸ 暫停車仔" : "▶ 開始車仔"
+      );
+
+      control.button.setAttribute(
+        "aria-pressed", String(playing)
+      );
+    }
+  }
+
+  function animate(now) {
+    frameId = null;
+
+    if (!shouldRun()) {
+      lastTime = null;
+      updateControls();
       return;
     }
 
-    if (frameId === null) {
-      lastFrame = null;
-      frameId = requestAnimationFrame(frame);
+    try {
+      const elapsed = lastTime === null
+        ? 0
+        : Math.min((now - lastTime) / 1000, 0.1);
+
+      lastTime = now;
+
+      for (const track of tracks) {
+        if (!track.board.open) continue;
+
+        track.progress = (
+          track.progress + elapsed / track.loopSeconds
+        ) % 1;
+      }
+
+      renderPositions();
+      frameId = requestAnimationFrame(animate);
+    } catch (error) {
+      animationError = error instanceof Error
+        ? error.message
+        : String(error);
+
+      console.error("小列車動畫錯誤", error);
+      updateControls();
     }
   }
 
-  tracks.forEach(draw);
+  function sync() {
+    if (frameId !== null) {
+      cancelAnimationFrame(frameId);
+      frameId = null;
+    }
 
-  markedBoards.forEach(board => {
-    board.addEventListener("toggle", syncAnimation);
-  });
+    lastTime = null;
+    renderPositions();
+    updateControls();
 
-  document.addEventListener(
-    "visibilitychange", syncAnimation
-  );
-
-  window.addEventListener("online", syncAnimation);
-  window.addEventListener("offline", syncAnimation);
-  window.addEventListener("pageshow", syncAnimation);
-
-  if (typeof reducedMotion.addEventListener === "function") {
-    reducedMotion.addEventListener("change", syncAnimation);
-  } else {
-    reducedMotion.addListener(syncAnimation);
+    if (shouldRun()) {
+      frameId = requestAnimationFrame(animate);
+    }
   }
 
-  syncAnimation();
+  const boards = document.querySelectorAll(
+    "#ktlBoard, .extra-rail-board"
+  );
+
+  for (const board of boards) {
+    const bar = document.createElement("div");
+    bar.className = "rail-debug-controls";
+
+    const message = document.createElement("p");
+    message.className = "rail-debug-message";
+    message.textContent = "🚃 正在建立車仔…";
+
+    const button = document.createElement("button");
+    button.className = "rail-debug-toggle";
+    button.type = "button";
+
+    bar.append(message, button);
+
+    const toolbar = board.querySelector(".ktl-toolbar");
+    if (toolbar) toolbar.after(bar);
+    else board.appendChild(bar);
+
+    controls.push({ board, message, button });
+
+    button.addEventListener("click", () => {
+      userChoseMotion = true;
+      playing = !playing;
+      sync();
+    });
+
+    board.addEventListener("toggle", sync);
+
+    for (const svg of board.querySelectorAll("svg.rail-art")) {
+      try {
+        /*
+         * 直接讀 viewBox 文字，唔依賴收埋圖時
+         * 瀏覽器計算出嚟嘅畫面尺寸。
+         */
+        const box = (svg.getAttribute("viewBox") || "")
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number);
+
+        const height = box[3];
+
+        if (
+          box.length !== 4 ||
+          !Number.isFinite(height) ||
+          height <= 80
+        ) {
+          throw new Error("路線圖 viewBox 無效");
+        }
+
+        // 清走舊版／重複車仔，方便檢查。
+        svg.querySelectorAll(
+          ".rail-moving-train, .ray-debug-train"
+        ).forEach(element => element.remove());
+
+        const stations = svg.querySelectorAll(
+          "circle.rail-station"
+        ).length / 2;
+
+        tracks.push({
+          board,
+          height,
+          progress: 0.18,
+          loopSeconds: Math.max(16, stations * 5),
+          trains: [
+            makeTrain(svg, 140, true),
+            makeTrain(svg, 280, false)
+          ]
+        });
+      } catch (error) {
+        animationError = error instanceof Error
+          ? error.message
+          : String(error);
+
+        console.error("建立小列車失敗", error);
+      }
+    }
+  }
+
+  document.addEventListener("visibilitychange", sync);
+  window.addEventListener("online", sync);
+  window.addEventListener("offline", sync);
+  window.addEventListener("pageshow", sync);
+
+  function motionChanged() {
+    if (!userChoseMotion) {
+      playing = !motionQuery.matches;
+    }
+    sync();
+  }
+
+  if (motionQuery?.addEventListener) {
+    motionQuery.addEventListener("change", motionChanged);
+  } else if (motionQuery?.addListener) {
+    motionQuery.addListener(motionChanged);
+  }
+
+  console.info(
+    `[小列車 Debug] ${tracks.length} 段路軌，` +
+    `${tracks.length * 2} 架車`,
+    { reducedMotion: motionQuery?.matches, playing }
+  );
+
+  sync();
 })();
 </script>
-<!-- ===== 開心小列車完 ===== -->
+<!-- ===== 小列車 Debug 修正版完 ===== -->
 </body>
 </html>
