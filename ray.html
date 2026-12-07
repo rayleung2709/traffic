@@ -2279,12 +2279,7 @@ function buildRailBoards() {
     });
 
     const note = el("p", "rail-note",
-      "白色 ≈ 車：以估配的前後站 ETA 插值。" +
-      "淡黃虛線 ? 車：缺乏上一站紀錄，以下一站 ETA 及參考站間時間反推，可信度較低。" +
-      "兩者都不是實時定位；跨站配對可能出錯，並不涵蓋所有實際列車。" +
-      "預設停站約 20 秒，站間勻速推算；ETA 修正時位置可能跳動。" +
-      "個別相關站資料失效時，該車位置會變淡並暫停。" +
-      "氣泡「到站」包含預報時間後最多 10 秒寬限，並不確認列車已停站。"
+      ""
     );
 
     element.append(summary, toolbar, info, body, note);
@@ -2373,28 +2368,39 @@ function renderBoards(now = Date.now()) {
   updatePositionModels(now);
   drawPositions(now);
 }
-
 /* =========================================================
-   9. ETA 列車位置估算
+   9. 每段路軌獨立估算：移動長方形
    ========================================================= */
 
 /*
- * 相鄰兩站按時間次序做不交叉配對。
+ * 每個方向、每一對相鄰車站，獨立計算。
  *
- * 沒有唯一列車 ID：
- * 此處只能使用相同終點、合理站間時間及順序估配。
- * 不會使用 seq 冒充列車 ID。
+ * 優先：
+ *   相同終點、合理時間差、依次配對前後站 ETA。
+ *
+ * 無法配對：
+ *   以下一站 ETA - 參考站間行車時間，估算出發時間。
+ *
+ * 長方形只在估算的站間行駛時段出現。
+ * 不要求先串連整條路線，不會循環播放。
+ *
+ * 注意：
+ * ETA 並不是列車定位，也沒有唯一列車 ID。
+ * 跨站配對及參考行車時間都可能有誤差。
  */
+
 function pairStations(before, after, expected) {
   const rows = before.length;
   const cols = after.length;
 
   const scores = Array.from(
-    { length: rows + 1 }, () => new Float64Array(cols + 1)
+    { length: rows + 1 },
+    () => new Float64Array(cols + 1)
   );
 
   const actions = Array.from(
-    { length: rows + 1 }, () => new Uint8Array(cols + 1)
+    { length: rows + 1 },
+    () => new Uint8Array(cols + 1)
   );
 
   const minGap = Math.max(25000, expected * .45);
@@ -2402,11 +2408,11 @@ function pairStations(before, after, expected) {
 
   for (let i = 1; i <= rows; i++) {
     for (let j = 1; j <= cols; j++) {
-      let score = scores[i - 1][j];
+      let best = scores[i - 1][j];
       let action = 1;
 
-      if (scores[i][j - 1] > score) {
-        score = scores[i][j - 1];
+      if (scores[i][j - 1] > best) {
+        best = scores[i][j - 1];
         action = 2;
       }
 
@@ -2420,21 +2426,24 @@ function pairStations(before, after, expected) {
         gap >= minGap &&
         gap <= maxGap
       ) {
-        const reward = 1.5 - Math.abs(Math.log(gap / expected));
-        const matched = scores[i - 1][j - 1] + reward;
+        const reward =
+          1.5 - Math.abs(Math.log(gap / expected));
 
-        if (reward > 0 && matched > score) {
-          score = matched;
+        const matched =
+          scores[i - 1][j - 1] + reward;
+
+        if (reward > 0 && matched > best) {
+          best = matched;
           action = 3;
         }
       }
 
-      scores[i][j] = score;
+      scores[i][j] = best;
       actions[i][j] = action;
     }
   }
 
-  const result = [];
+  const pairs = [];
   let i = rows;
   let j = cols;
 
@@ -2442,7 +2451,7 @@ function pairStations(before, after, expected) {
     const action = actions[i][j];
 
     if (action === 3) {
-      result.push([before[i - 1], after[j - 1]]);
+      pairs.push([before[i - 1], after[j - 1]]);
       i--;
       j--;
     } else if (action === 1) {
@@ -2452,96 +2461,129 @@ function pairStations(before, after, expected) {
     }
   }
 
-  return result.reverse();
+  return pairs.reverse();
 }
 
-function updatePositionModels(now) {
+/*
+ * 建立每段路軌的候選列車。
+ *
+ * 一個下一站 ETA 對應該段的一個候選長方形。
+ * 同段可以有多個候選，並非每段只限一架。
+ */
+function updatePositionModels(now = Date.now()) {
   for (const board of railBoards) {
     if (!board.element.open) continue;
 
     for (const lane of board.lanes) {
       if (lane.revision === dataRevision) continue;
 
-      const lists = lane.ids.map((id, index) => {
-        const state = states.get(id);
-
-        return state.history
-          .filter(item =>
-            item.time >= now - S.history &&
-            (item.time <= now || now - item.seenAt <= S.stale)
-          )
-          .map(item => ({ ...item, index, stateId: id }));
-      });
-
-      const next = new Map();
-      const hasPrevious = new Set();
-
-      for (let i = 0; i < lists.length - 1; i++) {
-        const aState = states.get(lane.ids[i]);
-        const bState = states.get(lane.ids[i + 1]);
-
-        // 失效站之間不建立新的跨站配對。
-        if (!stateHealthy(aState, now) || !stateHealthy(bState, now)) continue;
-
-        for (const [a, b] of pairStations(lists[i], lists[i + 1], lane.gaps[i])) {
-          next.set(a.uid, b);
-          hasPrevious.add(b.uid);
-        }
-      }
-
       const journeys = [];
 
-      for (const list of lists) {
-        for (const start of list) {
-          if (hasPrevious.has(start.uid)) continue;
+      for (
+        let segmentIndex = 0;
+        segmentIndex < lane.ids.length - 1;
+        segmentIndex++
+      ) {
+        const fromId = lane.ids[segmentIndex];
+        const toId = lane.ids[segmentIndex + 1];
 
-          const points = [start];
-          let current = start;
+        const fromState = states.get(fromId);
+        const toState = states.get(toId);
 
-          while (next.has(current.uid)) {
-            current = next.get(current.uid);
-            points.push(current);
+        const expected = lane.gaps[segmentIndex];
+
+        // 下一站沒有有效資料，就不新增這段的估算。
+        if (!stateHealthy(toState, now)) continue;
+
+        const before = fromState.history
+          .filter(item =>
+            item.time >= now - S.history &&
+            (
+              item.time <= now ||
+              now - item.seenAt <= S.stale
+            )
+          )
+          .sort((a, b) => a.time - b.time);
+
+        // 只使用下一站近期仍有確認的預報。
+        const after = toState.history
+          .filter(item =>
+            item.time >= now - S.grace &&
+            now - item.seenAt <= S.stale
+          )
+          .sort((a, b) => a.time - b.time);
+
+        const matchedBefore = new Map();
+
+        if (stateHealthy(fromState, now)) {
+          for (
+            const [a, b] of pairStations(
+              before, after, expected
+            )
+          ) {
+            matchedBefore.set(b.uid, a);
           }
+        }
+
+        for (const nextArrival of after) {
+          const previousArrival =
+            matchedBefore.get(nextArrival.uid);
+
+          let departure;
+          let mode;
+          let healthIds;
+
+          if (previousArrival) {
+            const actualGap =
+              nextArrival.time - previousArrival.time;
+
+            const dwell = Math.min(
+              S.dwell,
+              actualGap * .25
+            );
+
+            departure =
+              previousArrival.time + dwell;
+
+            mode = "paired";
+            healthIds = [fromId, toId];
+          } else {
+            const dwell = Math.min(
+              S.dwell,
+              expected * .25
+            );
+
+            const estimatedRunningTime =
+              Math.max(1000, expected - dwell);
+
+            departure =
+              nextArrival.time - estimatedRunningTime;
+
+            mode = "inferred";
+            healthIds = [toId];
+          }
+
+          if (departure >= nextArrival.time) continue;
 
           journeys.push({
-            key: String(start.uid),
-            points
+            // 每段、每個下一站預報分開保留。
+            key:
+              `segment-${segmentIndex}` +
+              `-arrival-${nextArrival.uid}`,
+
+            segmentIndex,
+            departure,
+            arrival: nextArrival.time,
+            mode,
+            destination: nextArrival.destination,
+            healthIds,
+
+            fromCode: lane.codes[segmentIndex],
+            toCode: lane.codes[segmentIndex + 1],
+
+            fromY: lane.ys[segmentIndex],
+            toY: lane.ys[segmentIndex + 1]
           });
-        }
-      }
-
-      /*
-       * 視覺 ID 儘量沿用：
-       * 如果重建後仍有相同觀測點，優先保留原車仔。
-       * 這只是畫面連續性，不代表已確認實際列車身分。
-       */
-      const usedVisuals = new Set();
-
-      for (const journey of journeys) {
-        const ids = new Set(journey.points.map(p => p.uid));
-        let bestKey = null;
-        let bestOverlap = 0;
-
-        for (const [key, visual] of lane.visuals) {
-          if (usedVisuals.has(key)) continue;
-
-          let overlap = 0;
-          for (const uid of visual.pointIds || []) {
-            if (ids.has(uid)) overlap++;
-          }
-
-          if (overlap > bestOverlap) {
-            bestOverlap = overlap;
-            bestKey = key;
-          }
-        }
-
-        if (bestKey !== null) {
-          journey.key = bestKey;
-          usedVisuals.add(bestKey);
-        } else {
-          // 新觀測點 UID 全域唯一。
-          journey.key = `new-${journey.points[0].uid}`;
         }
       }
 
@@ -2552,137 +2594,36 @@ function updatePositionModels(now) {
 }
 
 /*
- * 位置模式：
+ * 普通長方形，不再畫車頭、車窗。
  *
- * paired：
- *   已配對上一站到站時間 a、下一站到站時間 b。
- *   停站後按時間線性插值。
- *
- * inferred：
- *   只有下一站預報，或這班車的第一個預報站仍在未來。
- *   如該站不是圖中第一站，以參考站間時間反推。
- *
- * 不把圖外列車畫到圖內，也不在段尾循環回起點。
+ * 白色：前後站 ETA 估配。
+ * 淡黃：下一站 ETA + 參考時間反推。
  */
-function locateJourney(lane, journey, now) {
-  const points = journey.points;
-  const first = points[0];
-  const last = points[points.length - 1];
-
-  if (now < first.time) {
-    if (first.index === 0) return null;
-
-    const gap = lane.gaps[first.index - 1];
-    const dwell = Math.min(S.dwell, gap * .25);
-    const runningTime = gap - dwell;
-    const departure = first.time - runningTime;
-
-    if (now < departure) return null;
-
-    const fraction = clamp(
-      (now - departure) / runningTime, 0, 1
-    );
-
-    return {
-      y: lane.ys[first.index - 1] +
-        (lane.ys[first.index] - lane.ys[first.index - 1]) * fraction,
-      mode: "inferred",
-      destination: first.destination,
-      nextCode: lane.codes[first.index],
-      nextTime: first.time,
-      stopped: false,
-      atCode: "",
-      healthIds: [first.stateId]
-    };
-  }
-
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i];
-    const b = points[i + 1];
-
-    if (now > b.time) continue;
-
-    const gap = b.time - a.time;
-    const dwell = Math.min(S.dwell, gap * .25);
-    const departure = a.time + dwell;
-    const fraction = clamp(
-      (now - departure) / (b.time - departure), 0, 1
-    );
-
-    return {
-      y: lane.ys[a.index] +
-        (lane.ys[b.index] - lane.ys[a.index]) * fraction,
-      mode: "paired",
-      destination: b.destination,
-      nextCode: lane.codes[b.index],
-      nextTime: b.time,
-      stopped: now <= departure,
-      atCode: lane.codes[a.index],
-      healthIds: [a.stateId, b.stateId]
-    };
-  }
-
-  // 最後已知車站只保留短暫停站，不向未知下一段盲目外推。
-  if (now <= last.time + S.dwell) {
-    return {
-      y: lane.ys[last.index],
-      mode: points.length >= 2 ? "paired" : "inferred",
-      destination: last.destination,
-      nextCode: lane.codes[last.index],
-      nextTime: last.time,
-      stopped: true,
-      atCode: lane.codes[last.index],
-      healthIds: [last.stateId]
-    };
-  }
-
-  return null;
-}
-
 function makeTrainVisual(lane) {
-  const group = svgNode("g", { class: "position-train" });
-  const title = svgNode("title");
-
-  const body = svgNode("g", {
-    transform: lane.down ? "rotate(0)" : "rotate(180)"
+  const group = svgNode("g", {
+    class: "segment-rectangle"
   });
 
-  body.append(
-    svgNode("rect", {
-      x: -12, y: -24, width: 24, height: 48,
-      rx: 8, class: "car-body"
-    }),
-    svgNode("rect", {
-      x: -11, y: -3, width: 22, height: 7,
-      class: "car-stripe"
-    }),
-    svgNode("rect", {
-      x: -8, y: -16, width: 16, height: 9,
-      rx: 2, class: "car-window"
-    }),
-    svgNode("rect", {
-      x: -8, y: 8, width: 16, height: 8,
-      rx: 2, class: "car-window"
-    }),
-    svgNode("circle", {
-      cx: -6, cy: 20, r: 2, class: "car-light"
-    }),
-    svgNode("circle", {
-      cx: 6, cy: 20, r: 2, class: "car-light"
-    })
-  );
+  const title = svgNode("title");
 
-  const mark = svgNode("text", {
-    x: 0, y: 1, class: "car-mark"
-  }, "≈");
+  const rectangle = svgNode("rect", {
+    x: -10,
+    y: -20,
+    width: 20,
+    height: 40,
+    rx: 2,
+    stroke: "#111",
+    "stroke-width": 2
+  });
 
-  group.append(title, body, mark);
+  group.append(title, rectangle);
   lane.layer.appendChild(group);
 
   return {
-    group, title, mark,
+    group,
+    title,
+    rectangle,
     position: null,
-    pointIds: [],
     lastGoodAt: 0
   };
 }
@@ -2693,27 +2634,73 @@ function positionHealthy(position, now) {
   );
 }
 
+function locateJourney(lane, journey, now) {
+  // 未到推算出發時間：尚未進入此段。
+  if (now < journey.departure) return null;
+
+  // 到達下一站後：離開此段，不循環。
+  if (now >= journey.arrival) return null;
+
+  const fraction = clamp(
+    (now - journey.departure) /
+      (journey.arrival - journey.departure),
+    0,
+    1
+  );
+
+  return {
+    y:
+      journey.fromY +
+      (journey.toY - journey.fromY) * fraction,
+
+    mode: journey.mode,
+    destination: journey.destination,
+    fromCode: journey.fromCode,
+    nextCode: journey.toCode,
+    nextTime: journey.arrival,
+    healthIds: journey.healthIds
+  };
+}
+
 function paintTrain(lane, visual, position, paused) {
   visual.group.setAttribute(
     "transform",
     `translate(${lane.x} ${position.y.toFixed(2)})`
   );
 
-  visual.group.classList.toggle("is-inferred", position.mode === "inferred");
-  visual.group.classList.toggle("is-frozen", paused);
-  text(visual.mark, position.mode === "inferred" ? "?" : "≈");
+  visual.rectangle.setAttribute(
+    "fill",
+    position.mode === "paired"
+      ? "#ffffff"
+      : "#ffd58a"
+  );
+
+  visual.rectangle.setAttribute(
+    "stroke-dasharray",
+    position.mode === "paired" ? "none" : "4 2"
+  );
+
+  visual.group.setAttribute(
+    "opacity",
+    paused ? ".35" : "1"
+  );
 
   text(visual.title, join([
-    "ETA 估算列車，非實時定位",
-    position.mode === "inferred"
-      ? "下一站 ETA＋參考站間時間反推，可信度較低"
-      : "估配前後站 ETA 插值",
-    position.destination ? `往${position.destination}` : "",
-    position.stopped
-      ? `估計在${STATIONS[position.atCode]}站`
-      : `估計駛往${STATIONS[position.nextCode]}站`,
+    "站間列車位置估算，並非實時定位",
+    `${STATIONS[position.fromCode]} → ` +
+      STATIONS[position.nextCode],
+
+    position.destination
+      ? `往${position.destination}`
+      : "",
+
+    position.mode === "paired"
+      ? "前後站 ETA 估配插值"
+      : "下一站 ETA 加參考行車時間反推，可信度較低",
+
     `預計到站 ${hkClockFormat.format(position.nextTime)}`,
-    paused ? "相關預報失效，位置暫停" : ""
+
+    paused ? "資料失效，位置暫停" : ""
   ]));
 }
 
@@ -2721,25 +2708,22 @@ function drawPositions(now = Date.now()) {
   for (const board of railBoards) {
     if (!board.element.open) continue;
 
-    let paired = 0;
-    let inferred = 0;
+    let pairedCount = 0;
+    let inferredCount = 0;
     let pausedCount = 0;
-    let validStations = 0;
-
-    for (const id of board.ids) {
-      if (stateHealthy(states.get(id), now)) validStations++;
-    }
 
     for (const lane of board.lanes) {
-      const active = new Set();
+      const displayed = new Set();
 
       for (const journey of lane.journeys) {
         let visual = lane.visuals.get(journey.key);
         let position = locateJourney(lane, journey, now);
-
         let paused = false;
 
-        if (position && positionHealthy(position, now)) {
+        if (
+          position &&
+          positionHealthy(position, now)
+        ) {
           if (!visual) {
             visual = makeTrainVisual(lane);
             lane.visuals.set(journey.key, visual);
@@ -2747,11 +2731,10 @@ function drawPositions(now = Date.now()) {
 
           visual.position = position;
           visual.lastGoodAt = now;
-          visual.pointIds = journey.points.map(p => p.uid);
         } else if (
           visual?.position &&
           !positionHealthy(visual.position, now) &&
-          now - visual.lastGoodAt < 5 * 60 * 1000
+          now - visual.lastGoodAt < 60000
         ) {
           position = visual.position;
           paused = true;
@@ -2759,27 +2742,33 @@ function drawPositions(now = Date.now()) {
           continue;
         }
 
-        active.add(journey.key);
+        displayed.add(journey.key);
         paintTrain(lane, visual, position, paused);
 
-        if (paused) pausedCount++;
-        else if (position.mode === "inferred") inferred++;
-        else paired++;
+        if (paused) {
+          pausedCount++;
+        } else if (position.mode === "paired") {
+          pairedCount++;
+        } else {
+          inferredCount++;
+        }
       }
 
-      /*
-       * 配對暫時斷開時，舊車如依賴失效資料，可短暫凍結。
-       * 五分鐘後移除，避免舊車永遠留在圖中。
-       */
       for (const [key, visual] of lane.visuals) {
-        if (active.has(key)) continue;
+        if (displayed.has(key)) continue;
 
         if (
           visual.position &&
           !positionHealthy(visual.position, now) &&
-          now - visual.lastGoodAt < 5 * 60 * 1000
+          now - visual.lastGoodAt < 60000
         ) {
-          paintTrain(lane, visual, visual.position, true);
+          paintTrain(
+            lane,
+            visual,
+            visual.position,
+            true
+          );
+
           pausedCount++;
         } else {
           visual.group.remove();
@@ -2788,21 +2777,23 @@ function drawPositions(now = Date.now()) {
       }
     }
 
-    const total = paired + inferred + pausedCount;
+    const moving = pairedCount + inferredCount;
 
-    text(board.info, total ? join([
-      `🚆 ${total} 班估算標記`,
-      paired ? `白色 ≈ ${paired} 班：前後站插值` : "",
-      inferred ? `淡黃 ? ${inferred} 班：下一站反推` : "",
-      pausedCount ? `${pausedCount} 班資料失效，暫停` : ""
-    ]) + "。並非實時定位或完整列車清單。" :
-      validStations === 0
-        ? "🚆 等候有效 ETA；離線、讀取失敗或來源過期時不新增列車。"
-        : "🚆 已有 ETA，暫未推算到位於本圖站間的列車；不會加入循環假車。"
-    );
+    text(board.info, join([
+      `▯ ${moving} 個移動長方形`,
+      pairedCount
+        ? `${pairedCount} 個：前後站 ETA 插值`
+        : "",
+      inferredCount
+        ? `${inferredCount} 個：下一站 ETA 反推`
+        : "",
+      pausedCount
+        ? `${pausedCount} 個資料失效，暫停`
+        : "",
+      "每段路軌獨立計算，並非實時定位"
+    ]));
   }
 }
-
 /* =========================================================
    10. 動畫：只畫位置，不發 API
    ========================================================= */
