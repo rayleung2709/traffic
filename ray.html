@@ -3906,6 +3906,817 @@ try {
 })();
 </script>
 <!-- ===== 新增三段雙軌路線圖完 ===== -->
+<!-- ===== 根據 ETA 推算列車位置 ===== -->
+<style>
+.eta-position-info {
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 1px solid #34463c;
+  background: #142019;
+  color: #d0ebd7;
+  font-size: 11px;
+  line-height: 1.7;
+}
 
+svg.rail-art .eta-position-train {
+  display: inline !important;
+  visibility: visible !important;
+}
+
+.eta-position-train .eta-body {
+  fill: #fff;
+  stroke: #122b20;
+  stroke-width: 2;
+}
+
+.eta-position-train .eta-stripe {
+  fill: var(--rail, #20ae68);
+}
+
+.eta-position-train .eta-window {
+  fill: #174d68;
+}
+
+.eta-position-train .eta-light {
+  fill: #ffe6a0;
+}
+
+.eta-position-train .eta-tail {
+  fill: #ff7777;
+}
+
+.eta-position-train .eta-estimate-mark {
+  fill: #10291c;
+  stroke: none;
+  font-size: 9px;
+  font-weight: 900;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.eta-position-train.is-frozen {
+  opacity: .55;
+}
+</style>
+
+<script>
+(() => {
+  "use strict";
+
+  if (window.rayEtaPositionsInstalled) return;
+
+  if (
+    typeof states === "undefined" ||
+    typeof renderBoard !== "function"
+  ) {
+    console.error("ETA 位置圖：前面的主程式尚未啟動。");
+    return;
+  }
+
+  window.rayEtaPositionsInstalled = true;
+
+  const NS = "http://www.w3.org/2000/svg";
+
+  const OPTIONS = {
+    // 預設估計停站時間，不是 API 提供。
+    dwell: 20000,
+
+    // 保留已過站預報，讓車可以繼續由上一站行去下一站。
+    history: 12 * 60 * 1000,
+
+    // 同一站前後兩次預報，容許修正最多 45 秒。
+    revisionWindow: 45000,
+
+    // 配對相鄰站預報時，容許的到站時間差。
+    minGap: 30000,
+    maxGap: 8 * 60 * 1000
+  };
+
+  /*
+   * stops 順序 = 圖中由上至下。
+   * directions[0] = 左軌向下。
+   * directions[1] = 右軌向上。
+   *
+   * expected 是配對時使用的初始站間時間，
+   * 不是用來固定列車速度。
+   * 真正位置使用配對到的兩站 ETA 計算。
+   */
+  const definitions = [
+    {
+      id: "ktlBoard",
+      segments: [
+        {
+          line: "KTL",
+          stops: ["DIH", "WTS", "LOF", "KOT", "SKM", "PRE", "MOK"],
+          directions: ["DOWN", "UP"],
+          expected: 120000
+        }
+      ]
+    },
+    {
+      id: "rail-dih-adm",
+      segments: [
+        {
+          line: "TML",
+          stops: ["DIH", "KAT", "SUW", "TKW", "HOM", "HUH"],
+          directions: ["UP", "DOWN"],
+          expected: 120000
+        },
+        {
+          line: "EAL",
+          stops: ["HUH", "EXC", "ADM"],
+          directions: ["DOWN", "UP"],
+          expected: 180000
+        }
+      ]
+    },
+    {
+      id: "rail-dih-qub",
+      segments: [
+        {
+          line: "KTL",
+          stops: ["DIH", "CHH", "KOB", "NTK", "KWT", "LAT", "YAT"],
+          directions: ["UP", "DOWN"],
+          expected: 120000
+        },
+        {
+          line: "TKL",
+          stops: ["YAT", "QUB"],
+          directions: ["DOWN", "UP"],
+          expected: 240000
+        }
+      ]
+    },
+    {
+      id: "rail-adm-qub",
+      segments: [
+        {
+          line: "ISL",
+          stops: ["ADM", "WAC", "CAB", "TIH", "FOH", "NOP", "QUB"],
+          directions: ["UP", "DOWN"],
+          expected: 120000
+        }
+      ]
+    }
+  ];
+
+  let serial = 0;
+  let frameId = null;
+  let lastDraw = 0;
+
+  const boards = [];
+
+  function node(tag, attributes = {}, content = "") {
+    const element = document.createElementNS(NS, tag);
+
+    for (const [key, value] of Object.entries(attributes)) {
+      element.setAttribute(key, String(value));
+    }
+
+    if (content) element.textContent = content;
+
+    return element;
+  }
+
+  function putText(element, value) {
+    if (element.textContent !== value) {
+      element.textContent = value;
+    }
+  }
+
+  function stateFor(lane, index) {
+    return states.get(
+      `mtr-${lane.line}-${lane.codes[index]}-${lane.direction}`
+    );
+  }
+
+  function makeTrain(layer, down) {
+    const group = node("g", {
+      class: "eta-position-train"
+    });
+
+    const title = node("title");
+
+    const body = node("g", {
+      transform: down ? "rotate(0)" : "rotate(180)"
+    });
+
+    body.append(
+      node("rect", {
+        x: -12, y: -24,
+        width: 24, height: 48,
+        rx: 8,
+        class: "eta-body"
+      }),
+      node("rect", {
+        x: -11, y: -3,
+        width: 22, height: 7,
+        class: "eta-stripe"
+      }),
+      node("rect", {
+        x: -8, y: -16,
+        width: 16, height: 9,
+        rx: 2,
+        class: "eta-window"
+      }),
+      node("rect", {
+        x: -8, y: 8,
+        width: 16, height: 8,
+        rx: 2,
+        class: "eta-window"
+      }),
+      node("circle", {
+        cx: -6, cy: 20, r: 2,
+        class: "eta-light"
+      }),
+      node("circle", {
+        cx: 6, cy: 20, r: 2,
+        class: "eta-light"
+      }),
+      node("circle", {
+        cx: -6, cy: -20, r: 1.5,
+        class: "eta-tail"
+      }),
+      node("circle", {
+        cx: 6, cy: -20, r: 1.5,
+        class: "eta-tail"
+      })
+    );
+
+    // 約號保持正向，提醒這是估算位置。
+    const estimate = node("text", {
+      x: 0, y: 1,
+      class: "eta-estimate-mark"
+    }, "≈");
+
+    group.append(title, body, estimate);
+    layer.appendChild(group);
+
+    return { group, title };
+  }
+
+  /*
+   * 更新某站的預報紀錄。
+   *
+   * 不使用 seq 當列車 ID。
+   * 只按同站、同終點、接近的 ETA 估配前後兩次預報。
+   * 已從 API 消失但剛過站的紀錄會短暫保留。
+   */
+  function ingest(lane, index, now) {
+    const state = stateFor(lane, index);
+    const bucket = lane.buckets[index];
+
+    if (!state || state.receivedAt === null) return;
+
+    if (bucket.receivedAt === state.receivedAt) return;
+
+    bucket.receivedAt = state.receivedAt;
+
+    bucket.nodes = bucket.nodes.filter(
+      item => item.time >= now - OPTIONS.history
+    );
+
+    const used = new Set();
+
+    for (const arrival of state.arrivals) {
+      let best = null;
+      let bestDistance = OPTIONS.revisionWindow + 1;
+
+      for (const previous of bucket.nodes) {
+        if (used.has(previous.id)) continue;
+        if (previous.destination !== arrival.destination) continue;
+
+        const distance = Math.abs(previous.time - arrival.time);
+
+        if (distance < bestDistance) {
+          best = previous;
+          bestDistance = distance;
+        }
+      }
+
+      if (best && bestDistance <= OPTIONS.revisionWindow) {
+        best.time = arrival.time;
+        best.platform = arrival.platform;
+        best.seenAt = state.receivedAt;
+        used.add(best.id);
+      } else {
+        const fresh = {
+          id: ++serial,
+          index,
+          time: arrival.time,
+          destination: arrival.destination,
+          platform: arrival.platform,
+          seenAt: state.receivedAt
+        };
+
+        bucket.nodes.push(fresh);
+        used.add(fresh.id);
+      }
+    }
+
+    /*
+     * 未再出現的「未來班次」不繼續當真。
+     * 已過站紀錄則保留作站間插值。
+     */
+    bucket.nodes = bucket.nodes
+      .filter(item =>
+        used.has(item.id) ||
+        item.time <= state.receivedAt
+      )
+      .sort((a, b) => a.time - b.time);
+  }
+
+  /*
+   * 相鄰兩站的預報，按時間次序配對。
+   *
+   * 動態規劃避免把兩班車交叉配對：
+   * - 終點必須相同
+   * - 下一站 ETA 必須較遲
+   * - 時間差必須合理
+   *
+   * 這仍然是估配，不是確認的列車身分。
+   */
+  function pairStations(before, after, expected) {
+    const rows = before.length;
+    const cols = after.length;
+
+    const scores = Array.from(
+      { length: rows + 1 },
+      () => new Float64Array(cols + 1)
+    );
+
+    const actions = Array.from(
+      { length: rows + 1 },
+      () => new Uint8Array(cols + 1)
+    );
+
+    for (let i = 1; i <= rows; i++) {
+      for (let j = 1; j <= cols; j++) {
+        let score = scores[i - 1][j];
+        let action = 1;
+
+        if (scores[i][j - 1] > score) {
+          score = scores[i][j - 1];
+          action = 2;
+        }
+
+        const a = before[i - 1];
+        const b = after[j - 1];
+        const gap = b.time - a.time;
+
+        if (
+          a.destination === b.destination &&
+          gap >= OPTIONS.minGap &&
+          gap <= OPTIONS.maxGap
+        ) {
+          const reward =
+            2 - Math.abs(Math.log(gap / expected));
+
+          const matched = scores[i - 1][j - 1] + reward;
+
+          if (reward > 0 && matched > score) {
+            score = matched;
+            action = 3;
+          }
+        }
+
+        scores[i][j] = score;
+        actions[i][j] = action;
+      }
+    }
+
+    const result = [];
+    let i = rows;
+    let j = cols;
+
+    while (i > 0 && j > 0) {
+      const action = actions[i][j];
+
+      if (action === 3) {
+        result.push([before[i - 1], after[j - 1]]);
+        i--;
+        j--;
+      } else if (action === 1) {
+        i--;
+      } else {
+        j--;
+      }
+    }
+
+    return result.reverse();
+  }
+
+  function buildJourneys(lane, now) {
+    const lists = lane.buckets.map(bucket =>
+      bucket.nodes.filter(item => {
+        if (item.time < now - OPTIONS.history) return false;
+
+        // 舊的、已被 API 移除的遠期預報不可留用。
+        return (
+          item.time <= now ||
+          now - item.seenAt <= S.stale
+        );
+      })
+    );
+
+    const next = new Map();
+    const previous = new Set();
+
+    for (let index = 0; index < lists.length - 1; index++) {
+      const pairs = pairStations(
+        lists[index],
+        lists[index + 1],
+        lane.expected
+      );
+
+      for (const [a, b] of pairs) {
+        next.set(a.id, b);
+        previous.add(b.id);
+      }
+    }
+
+    const journeys = [];
+
+    for (const list of lists) {
+      for (const start of list) {
+        if (previous.has(start.id)) continue;
+
+        const points = [start];
+        let current = start;
+
+        while (next.has(current.id)) {
+          current = next.get(current.id);
+          points.push(current);
+        }
+
+        // 至少有相鄰兩站預報，先畫站間位置。
+        if (points.length >= 2) {
+          journeys.push({
+            key: String(start.id),
+            points
+          });
+        }
+      }
+    }
+
+    lane.journeys = journeys;
+  }
+
+  /*
+   * 從同一班估配列車的到站時刻，求當前位置。
+   *
+   * 到站後先停 dwell，再向下一站行。
+   * 停站時間是假設，站間位置採線性插值，
+   * 不模擬真實加速、煞車或訊號停車。
+   */
+  function locate(lane, journey, now) {
+    const points = journey.points;
+    const first = points[0];
+    const last = points[points.length - 1];
+
+    if (now < first.time) return null;
+    if (now > last.time + OPTIONS.dwell) return null;
+
+    for (let index = 0; index < points.length - 1; index++) {
+      const a = points[index];
+      const b = points[index + 1];
+
+      if (now > b.time) continue;
+
+      const interval = b.time - a.time;
+
+      // 防止短站間被預設停站時間食晒。
+      const dwell = Math.min(
+        OPTIONS.dwell,
+        interval * 0.25
+      );
+
+      const departure = a.time + dwell;
+
+      const fraction = Math.max(
+        0,
+        Math.min(
+          1,
+          (now - departure) / (b.time - departure)
+        )
+      );
+
+      const yA = lane.ys[a.index];
+      const yB = lane.ys[b.index];
+
+      return {
+        y: yA + (yB - yA) * fraction,
+        destination: b.destination,
+        nextCode: lane.codes[b.index],
+        nextTime: b.time,
+        stopped: now <= departure,
+        atCode: lane.codes[a.index]
+      };
+    }
+
+    return {
+      y: lane.ys[last.index],
+      destination: last.destination,
+      nextCode: lane.codes[last.index],
+      nextTime: last.time,
+      stopped: true,
+      atCode: lane.codes[last.index]
+    };
+  }
+
+  function frozen(lane, now) {
+    if (app.offline) return true;
+
+    /*
+     * 保守處理：本方向任何一站失效，
+     * 暫停該方向位置推算，避免把舊資料繼續當真。
+     */
+    return lane.codes.some((_, index) => {
+      const state = stateFor(lane, index);
+
+      return !state ||
+        state.receivedAt === null ||
+        staleReasons(state, now).length > 0;
+    });
+  }
+
+  function drawLane(lane, now) {
+    const paused = frozen(lane, now);
+    const active = new Set();
+    let count = 0;
+
+    for (const journey of lane.journeys) {
+      let visual = lane.visuals.get(journey.key);
+      let position;
+
+      if (paused) {
+        // 失效時只保留之前已畫出的車，不新增估算位置。
+        if (!visual || !visual.position) continue;
+        position = visual.position;
+      } else {
+        position = locate(lane, journey, now);
+        if (!position) continue;
+
+        if (!visual) {
+          visual = makeTrain(lane.layer, lane.down);
+          lane.visuals.set(journey.key, visual);
+        }
+
+        visual.position = position;
+      }
+
+      active.add(journey.key);
+      count++;
+
+      visual.group.setAttribute(
+        "transform",
+        `translate(${lane.x} ${position.y.toFixed(2)})`
+      );
+
+      visual.group.classList.toggle("is-frozen", paused);
+
+      putText(
+        visual.title,
+        [
+          "ETA 估算列車，非實時定位",
+          position.destination
+            ? `往${position.destination}` : "",
+          position.stopped
+            ? `估計在${STATIONS[position.atCode]}站`
+            : `估計駛往${STATIONS[position.nextCode]}站`,
+          `預計到站 ${hkClockFormat.format(position.nextTime)}`,
+          paused ? "資料未更新，位置已暫停" : ""
+        ].filter(Boolean).join(" · ")
+      );
+    }
+
+    for (const [key, visual] of lane.visuals) {
+      if (!active.has(key)) {
+        visual.group.remove();
+        lane.visuals.delete(key);
+      }
+    }
+
+    return { count, paused };
+  }
+
+  function draw(now = Date.now()) {
+    for (const board of boards) {
+      if (!board.element.open) continue;
+
+      let count = 0;
+      let paused = false;
+
+      for (const lane of board.lanes) {
+        const result = drawLane(lane, now);
+        count += result.count;
+        paused ||= result.paused;
+      }
+
+      const message = count
+        ? `🚆 ${count} 班估算列車 · ` +
+          (paused ? "部分方向位置暫停" : "按相鄰站 ETA 推算位置")
+        : paused
+          ? "🚆 等候完整、有效的車站預報，暫未能推算位置"
+          : "🚆 暫無足夠預報可配對出目前位於站間的列車";
+
+      putText(
+        board.info,
+        message + "。≈ 表示估算；不是列車實時定位。"
+      );
+    }
+  }
+
+  function updateModels(now = Date.now()) {
+    for (const board of boards) {
+      if (!board.element.open) continue;
+
+      for (const lane of board.lanes) {
+        const signature = lane.codes.map((_, index) => {
+          const state = stateFor(lane, index);
+          return `${state?.receivedAt ?? ""}:${state?.error ?? ""}`;
+        }).join("|");
+
+        if (signature === lane.signature) continue;
+        lane.signature = signature;
+
+        // 過期或部分失效時保留現有模型，畫面凍結。
+        if (frozen(lane, now)) continue;
+
+        lane.codes.forEach((_, index) => {
+          ingest(lane, index, now);
+        });
+
+        buildJourneys(lane, now);
+      }
+    }
+
+    draw(now);
+  }
+
+  for (const definition of definitions) {
+    const element = document.getElementById(definition.id);
+    if (!element) continue;
+
+    const svgs = [...element.querySelectorAll("svg.rail-art")];
+
+    const info = document.createElement("p");
+    info.className = "eta-position-info";
+    info.textContent = "🚆 等候車站預報，準備推算列車位置";
+
+    const toolbar = element.querySelector(".ktl-toolbar");
+    if (toolbar) toolbar.after(info);
+    else element.appendChild(info);
+
+    const board = { element, info, lanes: [] };
+
+    definition.segments.forEach((segment, segmentIndex) => {
+      const svg = svgs[segmentIndex];
+      if (!svg) return;
+
+      const stationYs = [
+        ...svg.querySelectorAll("circle.rail-station")
+      ]
+        .filter(circle => Number(circle.getAttribute("cx")) === 140)
+        .map(circle => Number(circle.getAttribute("cy")));
+
+      if (stationYs.length !== segment.stops.length) {
+        console.warn("ETA 位置圖：站點數目不符", definition.id);
+        return;
+      }
+
+      const description = svg.querySelector("desc");
+
+      if (description) {
+        description.textContent =
+          "氣泡顯示各站到站預報。車形標記根據相鄰站 ETA " +
+          "估配同一班車並推算站間位置，不是實時列車定位。";
+      }
+
+      const layer = node("g", {
+        class: "eta-position-layer"
+      });
+
+      // 車仔放最上層，不會被站點遮住。
+      svg.appendChild(layer);
+
+      segment.directions.forEach((direction, side) => {
+        const down = side === 0;
+
+        board.lanes.push({
+          line: segment.line,
+          direction,
+          down,
+          x: down ? 140 : 280,
+
+          // 每條 lane 一律按實際行車次序排列。
+          codes: down
+            ? [...segment.stops]
+            : [...segment.stops].reverse(),
+
+          ys: down
+            ? [...stationYs]
+            : [...stationYs].reverse(),
+
+          expected: segment.expected,
+          layer,
+          signature: "",
+          journeys: [],
+          visuals: new Map(),
+          buckets: segment.stops.map(() => ({
+            receivedAt: null,
+            nodes: []
+          }))
+        });
+      });
+    });
+
+    const note = element.querySelector(".ktl-note");
+
+    if (note) {
+      note.textContent =
+        "氣泡＝該站到站預報；車仔＝根據相鄰站 ETA 估算的列車位置。" +
+        "系統按終點、時間次序及合理站間時間估配同一班車，並非已確認列車身分。" +
+        "站間位置採線性推算，預設停站約 20 秒；ETA 更新後位置可能修正。" +
+        "只顯示有足夠預報支持的估算列車，並不涵蓋所有實際列車。" +
+        "轉車前後的列車分開估算。離線、讀取失敗或資料過期時暫停位置推算。" +
+        "原有「到站」倒數仍有最多 10 秒顯示寬限，不代表已確認停站。";
+    }
+
+    boards.push(board);
+  }
+
+  /*
+   * 保留原有倒數氣泡 renderer。
+   * 主程式每秒及更新完成後，會順便更新位置模型。
+   */
+  const previousRenderBoard = renderBoard;
+
+  renderBoard = function(now = Date.now()) {
+    previousRenderBoard(now);
+    updateModels(now);
+  };
+
+  const motionQuery = window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  /*
+   * 正常模式約每秒畫 30 次，車仔平滑移動。
+   * 減少動態模式只跟主程式每秒更新，不隱藏車仔。
+   */
+  function animate(time) {
+    frameId = null;
+
+    if (document.hidden || motionQuery.matches) return;
+
+    if (time - lastDraw >= 1000 / 30) {
+      draw(Date.now());
+      lastDraw = time;
+    }
+
+    if (boards.some(board => board.element.open)) {
+      frameId = requestAnimationFrame(animate);
+    }
+  }
+
+  function syncAnimation() {
+    if (frameId !== null) {
+      cancelAnimationFrame(frameId);
+      frameId = null;
+    }
+
+    lastDraw = 0;
+    updateModels();
+
+    if (
+      !document.hidden &&
+      !motionQuery.matches &&
+      boards.some(board => board.element.open)
+    ) {
+      frameId = requestAnimationFrame(animate);
+    }
+  }
+
+  boards.forEach(board => {
+    board.element.addEventListener("toggle", syncAnimation);
+  });
+
+  document.addEventListener("visibilitychange", syncAnimation);
+  window.addEventListener("online", syncAnimation);
+  window.addEventListener("offline", syncAnimation);
+  window.addEventListener("pageshow", syncAnimation);
+
+  if (motionQuery.addEventListener) {
+    motionQuery.addEventListener("change", syncAnimation);
+  } else if (motionQuery.addListener) {
+    motionQuery.addListener(syncAnimation);
+  }
+
+  renderBoard();
+  syncAnimation();
+})();
+</script>
+<!-- ===== 根據 ETA 推算列車位置完 ===== -->
 </body>
 </html>
