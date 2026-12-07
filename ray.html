@@ -3651,127 +3651,7 @@ text(
   #liveTraffic p + p { border-top: 1px solid var(--border); }
 </style>
 
-<script>
-(() => {
-  const box = document.createElement("details");
-  box.id = "liveTraffic";
-  box.innerHTML = `
-    <summary>交通消息：讀取中…</summary>
-    <div class="news-body"></div>
-  `;
-  document.getElementById("clinics").before(box);
 
-  const title = box.querySelector("summary");
-  const body = box.querySelector(".news-body");
-  const URL =
-    "https://resource.data.one.gov.hk/td/en/specialtrafficnews.xml";
-
-  let roads = [];
-  let loaded = false;
-  let failed = false;
-  let busy = false;
-  let signature = "";
-
-  function render() {
-    if (document.hidden) return;
-
-    const mtr = [];
-
-    for (const id of visibleLegIds()) {
-      const config = LEGS.get(id);
-      const state = states.get(id);
-
-      if (
-        config.type === "mtr" &&
-        state.warning &&
-        !staleReasons(state, Date.now()).length
-      ) {
-        mtr.push(`${LINES[config.line].name}：${state.warning}`);
-      }
-    }
-
-    const items = [...new Set([...mtr, ...roads])];
-    const status = failed
-      ? (loaded ? "交通消息更新失敗 · 保留上次消息" : "交通消息讀取失敗")
-      : loaded ? "暫無交通消息" : "交通消息：讀取中…";
-
-    const display = failed ? [status, ...items] : items;
-    const index = Math.floor(Date.now() / 8000);
-
-    title.textContent = display.length
-      ? `📢 ${display[index % display.length]}`
-      : status;
-
-    const next = JSON.stringify(display);
-    if (next === signature) return;
-    signature = next;
-
-    body.replaceChildren(...display.map(message => {
-      const p = document.createElement("p");
-      p.textContent = message;
-      return p;
-    }));
-  }
-
-  async function load() {
-    if (busy || document.hidden) return;
-    busy = true;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-
-    try {
-      const response = await fetch(URL, {
-        cache: "no-store",
-        credentials: "omit",
-        signal: controller.signal
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-      const xml = new DOMParser().parseFromString(
-        await response.text(), "application/xml"
-      );
-      if (xml.querySelector("parsererror")) {
-        throw new Error("XML 格式錯誤");
-      }
-
-      const get = (node, tag) =>
-        node.getElementsByTagName(tag)[0]?.textContent.trim() || "";
-
-      roads = [...xml.getElementsByTagName("message")]
-        .filter(node => get(node, "CurrentStatus") !== "1")
-        .map(node =>
-          get(node, "CONTENT_CN") ||
-          get(node, "ChinText") ||
-          get(node, "ChinShort")
-        )
-        .filter(Boolean);
-
-      loaded = true;
-      failed = false;
-    } catch (error) {
-      failed = true;
-      console.warn("交通消息", error);
-    } finally {
-      clearTimeout(timer);
-      busy = false;
-      render();
-    }
-  }
-
-  document.getElementById("refreshButton")
-    ?.addEventListener("click", load);
-
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) load();
-  });
-  window.addEventListener("online", load);
-
-  load();
-  setInterval(load, 60000);
-  setInterval(render, 1000);
-})();
-</script>
 <script>
 (() => {
   "use strict";
@@ -3974,5 +3854,813 @@ text(
   setInterval(render, 1000);
 })();
 </script>
+  <!-- ===== 觀塘綫：鑽石山 ⇄ 旺角，雙向預報推算圖 ===== -->
+<style>
+  #ktlDynamic {
+    --ktl-green: #20ae68;
+    margin: 14px 0 20px;
+    overflow: hidden;
+    border: 1px solid var(--border, #29313d);
+    border-radius: 14px;
+    background: #11161b;
+  }
+
+  #ktlDynamic > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 48px;
+    padding: 11px 13px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  #ktlDynamic > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  #ktlDynamic > summary::after {
+    content: "＋";
+    color: #9eacba;
+    font-size: 19px;
+  }
+
+  #ktlDynamic[open] > summary::after {
+    content: "－";
+  }
+
+  #ktlDynamic .ktl-name::before {
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--ktl-green);
+  }
+
+  #ktlDynamic .ktl-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 13px 9px;
+  }
+
+  #ktlDynamic .ktl-state {
+    margin: 0;
+    color: #aab6c4;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  #ktlDynamic .ktl-refresh {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 7px 12px;
+    border: 1px solid #344353;
+    border-radius: 9px;
+    background: #1b242d;
+    color: #fff;
+    font-size: 12px;
+  }
+
+  #ktlDynamic .ktl-note {
+    margin: 0;
+    padding: 9px 13px;
+    border-top: 1px solid #29313d;
+    color: #aab6c4;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  #ktlDynamic .ktl-map {
+    max-width: 490px;
+    margin: auto;
+  }
+
+  #ktlDynamic svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    font-family:
+      -apple-system, BlinkMacSystemFont,
+      "PingFang HK", "Noto Sans HK", sans-serif;
+  }
+
+  #ktlDynamic .ktl-track {
+    stroke: var(--ktl-green);
+    stroke-width: 5;
+  }
+
+  #ktlDynamic .ktl-station {
+    fill: #f5fff9;
+    stroke: var(--ktl-green);
+    stroke-width: 5;
+  }
+
+  #ktlDynamic .ktl-station-name {
+    fill: #f0f5fa;
+    font-size: 13px;
+    font-weight: 700;
+    text-anchor: middle;
+  }
+
+  #ktlDynamic .ktl-heading {
+    fill: #d6e7dd;
+    font-size: 12px;
+    font-weight: 800;
+    text-anchor: middle;
+  }
+
+  #ktlDynamic .ktl-subheading {
+    fill: #9facb8;
+    font-size: 10px;
+    text-anchor: middle;
+  }
+
+  #ktlDynamic .ktl-link {
+    stroke: #507664;
+    stroke-width: 1.5;
+  }
+
+  #ktlDynamic .ktl-bubble {
+    fill: #050908;
+    stroke: #4c8a6b;
+    stroke-width: 1.3;
+  }
+
+  #ktlDynamic .ktl-time {
+    fill: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    text-anchor: middle;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #ktlDynamic .ktl-destination {
+    fill: #b7c8bf;
+    font-size: 9px;
+    text-anchor: middle;
+  }
+
+  #ktlDynamic .ktl-train {
+    fill: #c8ffe1;
+    stroke: #174f34;
+    stroke-width: 1;
+  }
+
+  #ktlDynamic .ktl-arrow {
+    fill: #c8ffe1;
+  }
+
+  #ktlDynamic .ktl-end-eta {
+    fill: #aebdb4;
+    font-size: 9px;
+    text-anchor: middle;
+  }
+
+  #ktlDynamic .ktl-marker.is-old {
+    opacity: .48;
+  }
+</style>
+
+<script>
+(() => {
+  "use strict";
+
+  if (document.getElementById("ktlDynamic")) return;
+
+  const anchor = document.getElementById("clinics");
+  if (!anchor) return;
+
+  /*
+   * 必須放在原本主程式之後。
+   * 共用主程式 getJSON、快取、請求排隊及時間解析。
+   */
+  if (
+    typeof getJSON !== "function" ||
+    typeof timestamp !== "function"
+  ) {
+    console.warn("觀塘綫動態圖：未找到主程式");
+    return;
+  }
+
+  const STOPS = [
+    { code: "DIH", name: "鑽石山" },
+    { code: "WTS", name: "黃大仙" },
+    { code: "LOF", name: "樂富" },
+    { code: "KOT", name: "九龍塘" },
+    { code: "SKM", name: "石硤尾" },
+    { code: "PRE", name: "太子" },
+    { code: "MOK", name: "旺角" }
+  ];
+
+  /*
+   * 相鄰站參考行車時間，單位：秒。
+   * 以下為示意估算值，並非官方實測時間；
+   * 可按實際觀察調整。雙向暫用相同數值。
+   */
+  const SEGMENT_SECONDS = [
+    120, // 鑽石山 ⇄ 黃大仙
+    120, // 黃大仙 ⇄ 樂富
+    120, // 樂富 ⇄ 九龍塘
+    120, // 九龍塘 ⇄ 石硤尾
+    120, // 石硤尾 ⇄ 太子
+    120  // 太子 ⇄ 旺角
+  ];
+
+  const REFRESH_MS = 15000;
+  const STALE_MS = 70000;
+  const SOURCE_STALE_MS = 120000;
+  const NS = "http://www.w3.org/2000/svg";
+
+  const box = document.createElement("details");
+  box.id = "ktlDynamic";
+  box.open = true;
+
+  box.innerHTML = `
+    <summary>
+      <span class="ktl-name">觀塘綫 · 鑽石山 ⇄ 旺角</span>
+    </summary>
+
+    <div class="ktl-toolbar">
+      <p class="ktl-state" role="status">準備讀取沿途預報…</p>
+      <button class="ktl-refresh" type="button">更新動態圖</button>
+    </div>
+
+    <div class="ktl-map"></div>
+
+    <p class="ktl-note">
+      圖示位置按下一站到站預報及參考行車時間推算，
+      並非列車實時定位。每個站間最多顯示一個最近預報；
+      空白不代表該段沒有列車。倒數指預計到下一站的時間。
+    </p>
+  `;
+
+  anchor.before(box);
+
+  const status = box.querySelector(".ktl-state");
+  const button = box.querySelector(".ktl-refresh");
+
+  function svgElement(tag, attributes = {}, content = "") {
+    const element = document.createElementNS(NS, tag);
+
+    for (const [key, value] of Object.entries(attributes)) {
+      element.setAttribute(key, String(value));
+    }
+
+    if (content) element.textContent = content;
+    return element;
+  }
+
+  function write(element, value) {
+    if (element.textContent !== value) {
+      element.textContent = value;
+    }
+  }
+
+  const svg = svgElement("svg", {
+    viewBox: "0 0 360 750",
+    role: "img",
+    "aria-label":
+      "觀塘綫鑽石山至旺角雙向列車預報推算圖；左邊往旺角，右邊往鑽石山"
+  });
+
+  box.querySelector(".ktl-map").appendChild(svg);
+
+  const LEFT = 101;
+  const RIGHT = 259;
+  const FIRST_Y = 101;
+  const GAP = 94;
+
+  const stationY = index => FIRST_Y + index * GAP;
+
+  svg.append(
+    svgElement("text", {
+      x: LEFT, y: 25, class: "ktl-heading"
+    }, "↓ 往旺角"),
+
+    svgElement("text", {
+      x: LEFT, y: 44, class: "ktl-subheading"
+    }, "黃埔方向"),
+
+    svgElement("text", {
+      x: RIGHT, y: 25, class: "ktl-heading"
+    }, "↑ 往鑽石山"),
+
+    svgElement("text", {
+      x: RIGHT, y: 44, class: "ktl-subheading"
+    }, "調景嶺方向")
+  );
+
+  for (const x of [LEFT, RIGHT]) {
+    svg.appendChild(svgElement("line", {
+      x1: x,
+      y1: stationY(0),
+      x2: x,
+      y2: stationY(STOPS.length - 1),
+      class: "ktl-track"
+    }));
+  }
+
+  STOPS.forEach((stop, index) => {
+    const y = stationY(index);
+
+    for (const x of [LEFT, RIGHT]) {
+      svg.appendChild(svgElement("circle", {
+        cx: x,
+        cy: y,
+        r: 7,
+        class: "ktl-station"
+      }));
+    }
+
+    svg.appendChild(svgElement("text", {
+      x: 180,
+      y: y + 5,
+      class: "ktl-station-name"
+    }, stop.name));
+  });
+
+  const downOriginEta = svgElement("text", {
+    x: LEFT, y: 77, class: "ktl-end-eta"
+  });
+
+  const upOriginEta = svgElement("text", {
+    x: RIGHT, y: 698, class: "ktl-end-eta"
+  });
+
+  svg.append(downOriginEta, upOriginEta);
+
+  /*
+   * 每個站間、每個方向建立一個圖示。
+   * 每秒只更新位置及文字，不重建 SVG。
+   */
+  function makeMarker(direction, segment) {
+    const group = svgElement("g", {
+      class: "ktl-marker",
+      visibility: "hidden"
+    });
+
+    const isDown = direction === "DOWN";
+    const trackX = isDown ? LEFT : RIGHT;
+    const bubbleX = isDown ? 5 : 275;
+    const centerX = bubbleX + 40;
+
+    const link = svgElement("line", {
+      x1: isDown ? bubbleX + 80 : trackX,
+      x2: isDown ? trackX : bubbleX,
+      y1: 0,
+      y2: 0,
+      class: "ktl-link"
+    });
+
+    const bubble = svgElement("rect", {
+      x: bubbleX, y: -20,
+      width: 80, height: 40,
+      rx: 18,
+      class: "ktl-bubble"
+    });
+
+    const time = svgElement("text", {
+      x: centerX, y: -2, class: "ktl-time"
+    });
+
+    const destination = svgElement("text", {
+      x: centerX, y: 12, class: "ktl-destination"
+    });
+
+    const train = svgElement("rect", {
+      x: trackX - 4, y: -8,
+      width: 8, height: 16,
+      rx: 2,
+      class: "ktl-train"
+    });
+
+    const arrow = svgElement("path", {
+      d: isDown
+        ? `M ${trackX - 4} 11 L ${trackX + 4} 11 L ${trackX} 16 Z`
+        : `M ${trackX - 4} -11 L ${trackX + 4} -11 L ${trackX} -16 Z`,
+      class: "ktl-arrow"
+    });
+
+    const title = svgElement("title");
+
+    group.append(
+      title, link, bubble, time, destination, train, arrow
+    );
+
+    svg.appendChild(group);
+
+    return {
+      group, time, destination, title,
+      direction, segment,
+      frozenY: null
+    };
+  }
+
+  const markers = [];
+
+  for (let index = 0; index < STOPS.length - 1; index++) {
+    markers.push(
+      makeMarker("DOWN", index),
+      makeMarker("UP", index)
+    );
+  }
+
+  const packets = new Map();
+
+  let busy = false;
+  let nextFetchAt = 0;
+  let errorCount = 0;
+  let lastUpdateAt = null;
+
+  const clockFormatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Hong_Kong",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
+  });
+
+  function durationLabel(seconds) {
+    const value = Math.max(0, Math.ceil(seconds));
+
+    if (value === 0) return "到站";
+
+    return `${Math.floor(value / 60)}:${String(
+      value % 60
+    ).padStart(2, "0")}`;
+  }
+
+  function destinationName(code) {
+    const names = {
+      WHA: "黃埔",
+      TIK: "調景嶺",
+      HOM: "何文田"
+    };
+
+    return names[code] || code || "";
+  }
+
+  async function readStation(stop, force) {
+    const url =
+      "https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php" +
+      `?line=KTL&sta=${stop.code}&lang=TC`;
+
+    const packet = await getJSON(url, 10000, force);
+    const json = packet.data;
+    const station = json?.data?.[`KTL-${stop.code}`];
+
+    if (
+      Number(json?.status) !== 1 ||
+      !station ||
+      typeof station !== "object"
+    ) {
+      throw new Error(
+        json?.message || `${stop.name}暫無資料`
+      );
+    }
+
+    const directions = {};
+
+    for (const direction of ["UP", "DOWN"]) {
+      const rows = station[direction] ?? [];
+
+      if (!Array.isArray(rows)) {
+        throw new Error(`${stop.name}班次格式錯誤`);
+      }
+
+      directions[direction] = rows
+        .map(row => ({
+          time: timestamp(row?.time),
+          destination: destinationName(row?.dest)
+        }))
+        .filter(row => row.time !== null)
+        .sort((a, b) => a.time - b.time);
+    }
+
+    const sourceAt = [
+      station.sys_time,
+      station.curr_time,
+      json.sys_time,
+      json.curr_time
+    ].map(timestamp).find(value => value !== null) ?? null;
+
+    return {
+      receivedAt: packet.receivedAt,
+      sourceAt,
+      directions,
+      delayed: String(json.isdelay).toUpperCase() === "Y"
+    };
+  }
+
+  function packetOld(packet, now) {
+    return (
+      navigator.onLine === false ||
+      now - packet.receivedAt > STALE_MS ||
+      (
+        packet.sourceAt !== null &&
+        (
+          now - packet.sourceAt > SOURCE_STALE_MS ||
+          packet.sourceAt - now > 60000
+        )
+      )
+    );
+  }
+
+  function firstArrival(packet, direction, now) {
+    return packet?.directions[direction]?.find(
+      arrival => arrival.time >= now
+    );
+  }
+
+  function renderOrigin(
+    element, stopIndex, direction, now
+  ) {
+    const packet = packets.get(STOPS[stopIndex].code);
+
+    if (!packet) {
+      write(element, "上車站預報：—");
+      return;
+    }
+
+    if (packetOld(packet, now)) {
+      write(element, "上車站預報已過期");
+      return;
+    }
+
+    const first = firstArrival(packet, direction, now);
+
+    write(
+      element,
+      first
+        ? `上車站下一班 ${durationLabel(
+            (first.time - now) / 1000
+          )}`
+        : "上車站暫無預報"
+    );
+  }
+
+  function render() {
+    if (!box.open || document.hidden) return;
+
+    const now = Date.now();
+
+    for (const marker of markers) {
+      const isDown = marker.direction === "DOWN";
+      const segment = marker.segment;
+
+      /*
+       * DOWN：下一站在下方，讀取 segment + 1。
+       * UP：下一站在上方，讀取 segment。
+       */
+      const nextIndex = isDown ? segment + 1 : segment;
+      const nextStop = STOPS[nextIndex];
+      const packet = packets.get(nextStop.code);
+
+      if (!packet) {
+        marker.group.setAttribute("visibility", "hidden");
+        marker.frozenY = null;
+        continue;
+      }
+
+      /*
+       * 過期、離線：保留之前圖示位置，但停止移動，
+       * 不繼續顯示似乎仍有效的倒數。
+       */
+      if (packetOld(packet, now)) {
+        if (marker.frozenY !== null) {
+          marker.group.setAttribute("visibility", "visible");
+          marker.group.classList.add("is-old");
+          write(marker.time, "舊預報");
+          write(marker.title, "資料未更新，位置推算已暫停");
+        } else {
+          marker.group.setAttribute("visibility", "hidden");
+        }
+
+        continue;
+      }
+
+      marker.group.classList.remove("is-old");
+
+      const arrival = firstArrival(
+        packet, marker.direction, now
+      );
+
+      const travelSeconds = SEGMENT_SECONDS[segment];
+      const seconds = arrival
+        ? (arrival.time - now) / 1000
+        : Infinity;
+
+      /*
+       * 下一班距離到站仍多於參考站間時間：
+       * 無足夠依據將佢畫入呢個站間，先隱藏。
+       */
+      if (
+        !arrival ||
+        seconds < 0 ||
+        seconds > travelSeconds
+      ) {
+        marker.group.setAttribute("visibility", "hidden");
+        marker.frozenY = null;
+        continue;
+      }
+
+      const remaining = Math.max(
+        0, Math.min(1, seconds / travelSeconds)
+      );
+
+      const top = stationY(segment);
+      const bottom = stationY(segment + 1);
+
+      const y = isDown
+        ? bottom - remaining * GAP
+        : top + remaining * GAP;
+
+      marker.frozenY = y;
+
+      marker.group.setAttribute(
+        "transform", `translate(0 ${y.toFixed(2)})`
+      );
+
+      marker.group.setAttribute("visibility", "visible");
+
+      write(marker.time, durationLabel(seconds));
+
+      write(
+        marker.destination,
+        arrival.destination
+          ? `往${arrival.destination}`
+          : isDown ? "黃埔方向" : "調景嶺方向"
+      );
+
+      write(
+        marker.title,
+        `估算位置；預計 ${durationLabel(seconds)} 後到` +
+        `${nextStop.name}站` +
+        (
+          arrival.destination
+            ? `，往${arrival.destination}`
+            : ""
+        )
+      );
+    }
+
+    renderOrigin(downOriginEta, 0, "DOWN", now);
+
+    renderOrigin(
+      upOriginEta, STOPS.length - 1, "UP", now
+    );
+
+    const delayed = [...packets.entries()]
+      .filter(([, packet]) =>
+        packet.delayed && !packetOld(packet, now)
+      )
+      .map(([code]) =>
+        STOPS.find(stop => stop.code === code)?.name
+      )
+      .filter(Boolean);
+
+    const oldCount = [...packets.values()]
+      .filter(packet => packetOld(packet, now)).length;
+
+    const parts = [];
+
+    if (navigator.onLine === false) {
+      parts.push("離線 · 位置推算暫停");
+    } else if (busy) {
+      parts.push("更新沿途預報中…");
+    } else {
+      if (lastUpdateAt !== null) {
+        parts.push(
+          `上次完成 ${clockFormatter.format(lastUpdateAt)}`
+        );
+      }
+
+      if (errorCount) {
+        parts.push(`${errorCount} 個車站未能更新`);
+      }
+
+      if (oldCount) {
+        parts.push(`${oldCount} 個車站資料過期`);
+      }
+
+      if (delayed.length) {
+        parts.push("港鐵有延誤提示 · 位置估算可能不準");
+      }
+
+      if (!packets.size) {
+        parts.push("暫未取得車站預報");
+      }
+    }
+
+    write(status, parts.join(" · "));
+
+    button.disabled =
+      busy || navigator.onLine === false;
+  }
+
+  async function load(force = false) {
+    if (
+      busy ||
+      !box.open ||
+      document.hidden ||
+      navigator.onLine === false
+    ) {
+      render();
+      return;
+    }
+
+    if (!force && Date.now() < nextFetchAt) return;
+
+    busy = true;
+    render();
+
+    try {
+      const results = await Promise.allSettled(
+        STOPS.map(async stop => {
+          const packet = await readStation(stop, force);
+          packets.set(stop.code, packet);
+        })
+      );
+
+      errorCount = results.filter(
+        result => result.status === "rejected"
+      ).length;
+
+      if (errorCount < STOPS.length) {
+        lastUpdateAt = Date.now();
+      }
+
+      for (const result of results) {
+        if (result.status === "rejected") {
+          console.warn(
+            "觀塘綫動態圖：車站預報讀取失敗",
+            result.reason
+          );
+        }
+      }
+    } finally {
+      busy = false;
+      nextFetchAt = Date.now() + REFRESH_MS;
+      render();
+    }
+  }
+
+  button.addEventListener("click", () => {
+    void load(true);
+  });
+
+  box.addEventListener("toggle", () => {
+    if (box.open) {
+      render();
+      void load();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      render();
+      void load();
+    }
+  });
+
+  window.addEventListener("online", () => {
+    nextFetchAt = 0;
+    void load(true);
+  });
+
+  window.addEventListener("offline", render);
+
+  window.addEventListener("pageshow", () => {
+    render();
+    void load();
+  });
+
+  /*
+   * 每秒更新本機倒數及估算位置；
+   * API 仍然按 15 秒更新，而非每秒發請求。
+   */
+  setInterval(() => {
+    if (!box.open || document.hidden) return;
+
+    render();
+
+    if (Date.now() >= nextFetchAt) {
+      void load();
+    }
+  }, 1000);
+
+  void load();
+})();
+</script>
+<!-- ===== 觀塘綫動態圖結束 ===== -->
 </body>
 </html>
