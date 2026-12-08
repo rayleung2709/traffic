@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>觀塘綫 · 每站到站倒數</title>
+
+<style>
+:root {
+  color-scheme: dark;
+  font-family:
+    -apple-system, BlinkMacSystemFont,
+    "PingFang HK", "Noto Sans HK", sans-serif;
+
+  --rail: #00a040;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #000;
+  color: #f5f5f5;
+}
+
+main {
+  max-width: 760px;
+  margin: auto;
+  padding:
+    calc(12px + env(safe-area-inset-top, 0px))
+    12px
+    calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+.board {
+  overflow: hidden;
+  border: 1px solid #29313d;
+  border-radius: 12px;
+  background: #111;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.status {
+  margin: 5px 0 0;
+  color: #a0abbb;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 1px solid #454545;
+  border-radius: 999px;
+  background: #252525;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+button:focus-visible {
+  outline: 3px solid #0a84ff;
+  outline-offset: 3px;
+}
+
+.rail-header {
+  padding: 16px 10px;
+  border-top: 1px solid #303030;
+  background: #151515;
+  text-align: center;
+}
+
+.rail-pill {
+  display: inline-block;
+  padding: 4px 18px;
+  border-radius: 999px;
+  background: var(--rail);
+  color: #fff;
+  font-size: 21px;
+  font-weight: 900;
+}
+
+.rail-subtitle {
+  margin-top: 5px;
+  color: #aaa;
+  font-size: 12px;
+}
+
+.rail-directions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 10px;
+  border-top: 1px solid #303030;
+  background: #1c1c1c;
+  color: #e6ece8;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.rail-directions small {
+  display: block;
+  margin-top: 3px;
+  color: #aaa;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.rail-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #1d1d1d;
+}
+
+.rail-track {
+  stroke: var(--rail);
+  stroke-width: 7;
+}
+
+.rail-station {
+  fill: #fff;
+  stroke: var(--rail);
+  stroke-width: 6;
+}
+
+.rail-name {
+  fill: #f5f5f5;
+  font-size: 15px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.rail-link {
+  stroke: #607167;
+  stroke-width: 1.5;
+}
+
+.rail-bubble {
+  fill: #030504;
+  stroke: #607167;
+  stroke-width: 1.4;
+}
+
+.rail-countdown {
+  fill: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-destination,
+.rail-following {
+  fill: #c0c8c3;
+  font-size: 9px;
+  text-anchor: middle;
+}
+
+.is-soon .rail-countdown { fill: #c4ffdf; }
+
+.is-old .rail-countdown {
+  fill: #ffca82;
+  font-size: 12px;
+}
+  /* 推算列車：純粹按到站倒數及假設車程計算 */
+.estimated-train {
+  fill: #ffe082;
+  stroke: #171717;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.train-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 1px solid #303030;
+  background: #151515;
+  color: #c0c8c3;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.train-key {
+  display: inline-block;
+  width: 9px;
+  height: 16px;
+  margin-right: 5px;
+  border: 1px solid #171717;
+  border-radius: 3px;
+  background: #ffe082;
+  vertical-align: middle;
+}
+</style>
+</head>
+
+<body>
+<main>
+  <section class="board" aria-labelledby="boardTitle">
+    <div class="toolbar">
+      <div>
+        <h1 id="boardTitle">觀塘綫 · 鑽石山 ⇄ 旺角</h1>
+        <p id="status" class="status" role="status">準備讀取預報</p>
+      </div>
+      <button id="refreshButton" type="button">更新預報</button>
+    </div>
+
+    <div class="rail-header">
+      <div class="rail-pill">觀塘綫</div>
+      <div class="rail-subtitle">鑽石山 ⇄ 旺角</div>
+    </div>
+
+    <div class="rail-directions">
+      <span>↓ 往旺角<small>黃埔方向</small></span>
+      <span>↑ 往鑽石山<small>調景嶺方向</small></span>
+    </div>
+
+    <svg id="railArt"
+      class="rail-art"
+      viewBox="0 0 420 944"
+      role="img"
+      aria-labelledby="svgTitle svgDescription">
+      <title id="svgTitle">觀塘綫雙向到站預報</title>
+      <desc id="svgDescription">
+        鑽石山至旺角各站的雙向到站倒數。
+        左邊為黃埔方向，右邊為調景嶺方向。
+      </desc>
+    </svg>
+  </section>
+
+  <noscript>
+    <p>請啟用 JavaScript，以顯示即時到站倒數。</p>
+  </noscript>
+</main>
+
+<script>
+"use strict";
+
+/* ---------- 設定 ---------- */
+
+const SETTINGS = {
+  refresh: 15000,
+  timeout: 8000,
+  stale: 70000,
+  sourceStale: 120000,
+  futureTolerance: 60000,
+  grace: 10000,
+  maxRequests: 4
+};
+
+const STOPS = [
+  ["DIH", "鑽石山"],
+  ["WTS", "黃大仙"],
+  ["LOF", "樂富"],
+  ["KOT", "九龍塘"],
+  ["SKM", "石硤尾"],
+  ["PRE", "太子"],
+  ["MOK", "旺角"]
+];
+
+const DIRECTIONS = {
+  DOWN: "黃埔",
+  UP: "調景嶺"
+};
+
+const DESTINATIONS = {
+  WHA: "黃埔",
+  TIK: "調景嶺",
+  HOM: "何文田"
+};
+
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("railArt");
+const statusNode = document.getElementById("status");
+const refreshButton = document.getElementById("refreshButton");
+
+const states = new Map();
+const cells = [];
+
+let refreshing = false;
+let offline = navigator.onLine === false;
+let nextRefreshAt = Date.now();
+
+const minuteFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Hong_Kong",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23"
+});
+
+const clockFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Hong_Kong",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23"
+});
+
+/* ---------- 工具 ---------- */
+
+function setText(node, value) {
+  const next = String(value ?? "");
+  if (node.textContent !== next) node.textContent = next;
+}
+
+function parseTime(value) {
+  if (typeof value !== "string") return null;
+
+  let input = value.trim();
+  if (!input || input === "-") return null;
+
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(input)) {
+    input = input.replace(" ", "T") + "+08:00";
+  }
+
+  const result = Date.parse(input);
+  return Number.isFinite(result) ? result : null;
+}
+
+function firstTime(...values) {
+  for (const value of values) {
+    const parsed = parseTime(value);
+    if (parsed !== null) return parsed;
+  }
+  return null;
+}
+
+function countdown(time, now) {
+  const seconds = Math.max(0, Math.ceil((time - now) / 1000));
+
+  return seconds === 0
+    ? "到站"
+    : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function svgNode(tag, attributes = {}, content = "") {
+  const node = document.createElementNS(NS, tag);
+
+  for (const [key, value] of Object.entries(attributes)) {
+    node.setAttribute(key, String(value));
+  }
+
+  if (content) node.textContent = content;
+  return node;
+}
+
+/* ---------- 建立路線圖 ---------- */
+
+function buildBoard() {
+  const top = 70;
+  const gap = 134;
+  const height = top * 2 + gap * (STOPS.length - 1);
+
+  svg.setAttribute("viewBox", `0 0 420 ${height}`);
+
+  for (const x of [140, 280]) {
+    svg.appendChild(svgNode("line", {
+      x1: x, y1: 0,
+      x2: x, y2: height,
+      class: "rail-track"
+    }));
+  }
+
+  STOPS.forEach(([code, name], index) => {
+    const y = top + index * gap;
+
+    states.set(code, {
+      receivedAt: null,
+      sourceAt: null,
+      error: "",
+      warning: "",
+      arrivals: { DOWN: [], UP: [] }
+    });
+
+    for (const x of [140, 280]) {
+      svg.appendChild(svgNode("circle", {
+        cx: x,
+        cy: y,
+        r: 10,
+        class: "rail-station"
+      }));
+    }
+
+    svg.appendChild(svgNode("text", {
+      x: 210,
+      y,
+      class: "rail-name"
+    }, name));
+
+    ["DOWN", "UP"].forEach((direction, side) => {
+      const left = side === 0;
+      const x = left ? 18 : 316;
+      const middle = x + 43;
+      const bubbleY = y + (left ? 14 : -14);
+
+      const group = svgNode("g");
+      const title = svgNode("title");
+
+      const time = svgNode("text", {
+        x: middle,
+        y: bubbleY + 1,
+        class: "rail-countdown"
+      }, "—");
+
+      const destination = svgNode("text", {
+        x: middle,
+        y: bubbleY - 30,
+        class: "rail-destination"
+      });
+
+      const following = svgNode("text", {
+        x: middle,
+        y: bubbleY + 35,
+        class: "rail-following"
+      }, "等候預報");
+
+      group.append(
+        title,
+
+        svgNode("line", {
+          x1: left ? 140 : 280,
+          y1: bubbleY,
+          x2: left ? x + 86 : x,
+          y2: bubbleY,
+          class: "rail-link"
+        }),
+
+        svgNode("rect", {
+          x,
+          y: bubbleY - 17,
+          width: 86,
+          height: 34,
+          rx: 17,
+          class: "rail-bubble"
+        }),
+
+        time,
+        destination,
+        following
+      );
+
+      svg.appendChild(group);
+
+      cells.push({
+        code, name, direction,
+        group, title, time, destination, following
+      });
+    });
+  });
+}
+
+/* ---------- 讀取港鐵 API ---------- */
+
+async function fetchStation(code) {
+  const state = states.get(code);
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    SETTINGS.timeout
+  );
+
+  try {
+    const url =
+      "https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php" +
+      `?line=KTL&sta=${encodeURIComponent(code)}&lang=TC`;
+
+    const response = await fetch(url, {
+      signal: controller.signal,
+      cache: "no-store",
+      credentials: "omit"
+    });
+
+    if (!response.ok) {
+      throw new Error(`服務暫不可用（${response.status}）`);
+    }
+
+    const json = await response.json();
+
+    if (!json || typeof json !== "object") {
+      throw new Error("港鐵回應格式錯誤");
+    }
+
+    const receivedAt = Date.now();
+    const sourceAt = firstTime(
+      json.sys_time, json.curr_time, json.cur_time
+    );
+
+    if (Number(json.status) === 0) {
+      Object.assign(state, {
+        receivedAt,
+        sourceAt,
+        error: "",
+        warning: json.message || "港鐵服務安排有變",
+        arrivals: { DOWN: [], UP: [] }
+      });
+      return;
+    }
+
+    if (Number(json.status) !== 1) {
+      throw new Error(json.message || "港鐵暫無資料");
+    }
+
+    const station = json.data?.[`KTL-${code}`];
+
+    if (!station || typeof station !== "object") {
+      throw new Error("未收到車站資料");
+    }
+
+    const arrivals = {};
+    let invalidCount = 0;
+
+    for (const direction of ["DOWN", "UP"]) {
+      const trains = station[direction] ?? [];
+
+      if (!Array.isArray(trains)) {
+        throw new Error("港鐵班次格式錯誤");
+      }
+
+      arrivals[direction] = trains
+        .map(train => {
+          const time = parseTime(train?.time);
+
+          if (time === null) {
+            invalidCount++;
+            return null;
+          }
+
+          return {
+            time,
+            destination:
+              DESTINATIONS[train.dest] ||
+              train.dest ||
+              DIRECTIONS[direction],
+            platform: train.plat == null ? "" : String(train.plat)
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.time - b.time);
+    }
+
+    const warning = [];
+
+    if (String(json.isdelay).toUpperCase() === "Y") {
+      warning.push(json.message || "服務延誤");
+    }
+
+    if (invalidCount) warning.push("部分預報時間無效");
+
+    Object.assign(state, {
+      receivedAt,
+      sourceAt: firstTime(
+        station.sys_time,
+        station.curr_time,
+        json.sys_time,
+        json.curr_time,
+        json.cur_time
+      ),
+      arrivals,
+      warning: warning.join(" · "),
+      error: ""
+    });
+  } catch (error) {
+    state.error = error?.name === "AbortError"
+      ? "連線逾時"
+      : error instanceof Error
+        ? error.message
+        : "未能取得資料";
+  } finally {
+    clearTimeout(timer);
+    render();
+  }
+}
+
+/* ---------- 更新畫面 ---------- */
+
+function staleReasons(state, now) {
+  const reasons = [];
+
+  if (offline) reasons.push("離線");
+  if (state.error) reasons.push(state.error);
+
+  if (
+    state.receivedAt !== null &&
+    now - state.receivedAt > SETTINGS.stale
+  ) {
+    reasons.push("資料過期");
+  }
+
+  if (state.sourceAt !== null) {
+    if (now - state.sourceAt > SETTINGS.sourceStale) {
+      reasons.push("來源資料過期");
+    }
+
+    if (state.sourceAt - now > SETTINGS.futureTolerance) {
+      reasons.push("來源時間異常");
+    }
+  }
+
+  return reasons;
+}
+
+function render() {
+  const now = Date.now();
+
+  for (const cell of cells) {
+    const state = states.get(cell.code);
+    const reasons = staleReasons(state, now);
+    const stale = reasons.length > 0;
+
+    const arrivals = stale
+      ? state.arrivals[cell.direction]
+      : state.arrivals[cell.direction].filter(
+          train => train.time >= now - SETTINGS.grace
+        );
+
+    const first = arrivals[0];
+
+    setText(
+      cell.time,
+      first
+        ? stale
+          ? `舊 ${minuteFormat.format(first.time)}`
+          : countdown(first.time, now)
+        : stale ? "未能更新" : "—"
+    );
+
+    setText(
+      cell.destination,
+      first ? `往${first.destination}` : ""
+    );
+
+    setText(
+      cell.following,
+      stale
+        ? "預報暫停"
+        : arrivals.length > 1
+          ? "其後 " + arrivals.slice(1, 3)
+              .map(train => countdown(train.time, now))
+              .join(" · ")
+          : state.receivedAt === null
+            ? "等候預報"
+            : first ? "" : "暫無預報"
+    );
+
+    cell.group.classList.toggle("is-old", stale);
+
+    cell.group.classList.toggle(
+      "is-soon",
+      Boolean(first && !stale && first.time - now <= 120000)
+    );
+
+    setText(cell.title, [
+      `${cell.name}站`,
+      `往${DIRECTIONS[cell.direction]}`,
+      first
+        ? `預計到站 ${clockFormat.format(first.time)}`
+        : "暫無預報",
+      first?.platform ? `${first.platform}月台` : "",
+      state.warning,
+      ...reasons
+    ].filter(Boolean).join(" · "));
+  }
+
+  const allStates = [...states.values()];
+  const received = allStates.filter(
+    state => state.receivedAt !== null
+  );
+
+  const issues = allStates.filter(state =>
+    staleReasons(state, now).length || state.warning
+  );
+
+  const latest = received.length
+    ? Math.max(...received.map(state => state.receivedAt))
+    : null;
+
+  const warnings = [...new Set(
+    allStates.map(state => state.warning).filter(Boolean)
+  )];
+
+  const messages = [
+    offline
+      ? "離線 · 倒數暫停"
+      : refreshing
+        ? "更新中…"
+        : document.hidden
+          ? "背景暫停更新"
+          : `${Math.max(0, Math.ceil(
+              (nextRefreshAt - now) / 1000
+            ))} 秒後更新`,
+
+    latest !== null
+      ? `最近取得 ${clockFormat.format(latest)}`
+      : "",
+
+    received.length < STOPS.length
+      ? "部分車站等候預報"
+      : "",
+
+    issues.length
+      ? `${issues.length} 個站有提示（長按／滑鼠移到氣泡查看）`
+      : "",
+
+    ...warnings
+  ];
+
+  setText(statusNode, messages.filter(Boolean).join(" · "));
+  refreshButton.disabled = offline || refreshing;
+}
+
+/* ---------- 並行限制及自動更新 ---------- */
+
+async function refresh() {
+  if (refreshing || offline || document.hidden) return;
+
+  refreshing = true;
+  render();
+
+  const codes = STOPS.map(([code]) => code);
+  let index = 0;
+
+  async function worker() {
+    while (index < codes.length) {
+      const code = codes[index++];
+      await fetchStation(code);
+    }
+  }
+
+  try {
+    await Promise.all(
+      Array.from(
+        { length: Math.min(SETTINGS.maxRequests, codes.length) },
+        () => worker()
+      )
+    );
+  } finally {
+    refreshing = false;
+    nextRefreshAt = Date.now() + SETTINGS.refresh;
+    render();
+  }
+}
+
+refreshButton.addEventListener("click", () => void refresh());
+
+window.addEventListener("offline", () => {
+  offline = true;
+  render();
+});
+
+window.addEventListener("online", () => {
+  offline = false;
+  render();
+  void refresh();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    offline = navigator.onLine === false;
+    render();
+    void refresh();
+  } else {
+    render();
+  }
+});
+
+window.addEventListener("pageshow", event => {
+  if (!event.persisted) return;
+
+  offline = navigator.onLine === false;
+  render();
+  void refresh();
+});
+
+/* ---------- 推算列車位置 ---------- */
+
+const TRAIN_MODEL = {
+  travelTime: 130 * 1000, // 假設站與站之間行 130 秒
+  top: 70,               // 同 buildBoard() 的 top 一樣
+  gap: 134,              // 同 buildBoard() 的 gap 一樣
+  width: 12,
+  height: 24
+};
+
+const estimatedTrains = [];
+
+let trainAnimationId = null;
+
+function buildEstimatedTrains() {
+  const layer = svgNode("g", {
+    "aria-hidden": "true"
+  });
+
+  /*
+   * 每段路軌，每個方向各放一個車仔。
+   *
+   * DOWN：
+   * 鑽石山 → 黃大仙 → …… → 旺角
+   *
+   * UP：
+   * 旺角 → 太子 → …… → 鑽石山
+   */
+  for (let segment = 0; segment < STOPS.length - 1; segment++) {
+    for (const direction of ["DOWN", "UP"]) {
+      const down = direction === "DOWN";
+
+      const originIndex = down ? segment : segment + 1;
+      const targetIndex = down ? segment + 1 : segment;
+
+      const originY =
+        TRAIN_MODEL.top + originIndex * TRAIN_MODEL.gap;
+
+      const targetY =
+        TRAIN_MODEL.top + targetIndex * TRAIN_MODEL.gap;
+
+      const x = down ? 140 : 280;
+
+      const rect = svgNode("rect", {
+        x: x - TRAIN_MODEL.width / 2,
+        y: 0,
+        width: TRAIN_MODEL.width,
+        height: TRAIN_MODEL.height,
+        rx: 3,
+        class: "estimated-train",
+        visibility: "hidden"
+      });
+
+      layer.appendChild(rect);
+
+      estimatedTrains.push({
+        rect,
+        direction,
+        targetCode: STOPS[targetIndex][0],
+        originY,
+        targetY
+      });
+    }
+  }
+
+  // 車仔放喺最上層，確保唔會畀路軌遮住。
+  svg.appendChild(layer);
+}
+
+function hideEstimatedTrains() {
+  for (const train of estimatedTrains) {
+    train.rect.setAttribute("visibility", "hidden");
+  }
+}
+
+function renderEstimatedTrains(now = Date.now()) {
+  for (const train of estimatedTrains) {
+    const state = states.get(train.targetCode);
+
+    /*
+     * 冇資料、離線或來源過期：
+     * 唔繼續估位置，避免顯示假動態。
+     */
+    if (
+      !state ||
+      state.receivedAt === null ||
+      staleReasons(state, now).length
+    ) {
+      train.rect.setAttribute("visibility", "hidden");
+      continue;
+    }
+
+    /*
+     * 用「前往目標站」的預報推算。
+     *
+     * 只處理未來 130 秒內到站的班次：
+     * 超過 130 秒，代表按模型仍未進入呢段路軌。
+     *
+     * 每段、每方向只畫最近一班。
+     */
+    const arrival = state.arrivals[train.direction].find(item => {
+      const remaining = item.time - now;
+
+      return remaining >= 0 &&
+        remaining <= TRAIN_MODEL.travelTime;
+    });
+
+    if (!arrival) {
+      train.rect.setAttribute("visibility", "hidden");
+      continue;
+    }
+
+    const remaining = arrival.time - now;
+
+    // progress：0 = 上一站；1 = 目標站。
+    const progress = Math.max(
+      0,
+      Math.min(1, 1 - remaining / TRAIN_MODEL.travelTime)
+    );
+
+    const centreY =
+      train.originY +
+      (train.targetY - train.originY) * progress;
+
+    train.rect.setAttribute(
+      "y",
+      centreY - TRAIN_MODEL.height / 2
+    );
+
+    train.rect.setAttribute("visibility", "visible");
+  }
+}
+
+function trainAnimationFrame() {
+  trainAnimationId = null;
+
+  if (document.hidden) return;
+
+  renderEstimatedTrains(Date.now());
+
+  trainAnimationId =
+    requestAnimationFrame(trainAnimationFrame);
+}
+
+function startTrainAnimation() {
+  if (document.hidden || trainAnimationId !== null) return;
+
+  trainAnimationId =
+    requestAnimationFrame(trainAnimationFrame);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (trainAnimationId !== null) {
+      cancelAnimationFrame(trainAnimationId);
+      trainAnimationId = null;
+    }
+
+    hideEstimatedTrains();
+  } else {
+    startTrainAnimation();
+  }
+});
+
+/* ---------- 啟動 ---------- */
+
+buildBoard();
+buildEstimatedTrains();
+render();
+startTrainAnimation();
+void refresh();
+
+setInterval(() => {
+  if (document.hidden) return;
+
+  render();
+
+  if (!offline && !refreshing && Date.now() >= nextRefreshAt) {
+    void refresh();
+  }
+}, 1000);
+</script>
+</body>
+</html>
