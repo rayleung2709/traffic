@@ -5,7 +5,7 @@
 <meta name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>觀塘綫 · 每站到站倒數</title>
+<title>港鐵到站倒數及推算列車位置</title>
 
 <style>
 :root {
@@ -13,16 +13,14 @@
   font-family:
     -apple-system, BlinkMacSystemFont,
     "PingFang HK", "Noto Sans HK", sans-serif;
-
-  --rail: #00a040;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: #000;
   color: #f5f5f5;
+  background: #000;
 }
 
 main {
@@ -34,37 +32,30 @@ main {
     calc(24px + env(safe-area-inset-bottom, 0px));
 }
 
-.board {
-  overflow: hidden;
-  border: 1px solid #29313d;
-  border-radius: 12px;
-  background: #111;
-}
-
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  margin-bottom: 12px;
 }
 
 h1 {
   margin: 0;
-  font-size: 15px;
+  font-size: 18px;
 }
 
 .status {
-  margin: 5px 0 0;
-  color: #a0abbb;
+  margin: 6px 0 0;
+  color: #abb5c3;
   font-size: 11px;
-  line-height: 1.6;
+  line-height: 1.7;
 }
 
 button {
   flex-shrink: 0;
   min-height: 44px;
-  padding: 7px 12px;
+  padding: 8px 14px;
   border: 1px solid #454545;
   border-radius: 999px;
   background: #252525;
@@ -84,15 +75,22 @@ button:focus-visible {
   outline-offset: 3px;
 }
 
+.board {
+  margin-bottom: 20px;
+  overflow: hidden;
+  border: 1px solid #343434;
+  border-radius: 12px;
+  background: #151515;
+}
+
 .rail-header {
   padding: 16px 10px;
-  border-top: 1px solid #303030;
-  background: #151515;
   text-align: center;
 }
 
 .rail-pill {
   display: inline-block;
+  margin: 0;
   padding: 4px 18px;
   border-radius: 999px;
   background: var(--rail);
@@ -102,9 +100,17 @@ button:focus-visible {
 }
 
 .rail-subtitle {
-  margin-top: 5px;
+  margin-top: 6px;
+  color: #bbb;
+  font-size: 13px;
+}
+
+.board-status {
+  padding: 0 12px 10px;
   color: #aaa;
-  font-size: 12px;
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.7;
 }
 
 .rail-directions {
@@ -113,8 +119,7 @@ button:focus-visible {
   gap: 10px;
   padding: 10px;
   border-top: 1px solid #303030;
-  background: #1c1c1c;
-  color: #e6ece8;
+  background: #202020;
   font-size: 12px;
   font-weight: 700;
   text-align: center;
@@ -155,13 +160,13 @@ button:focus-visible {
 }
 
 .rail-link {
-  stroke: #607167;
+  stroke: #68756e;
   stroke-width: 1.5;
 }
 
 .rail-bubble {
-  fill: #030504;
-  stroke: #607167;
+  fill: #050505;
+  stroke: #68756e;
   stroke-width: 1.4;
 }
 
@@ -187,7 +192,7 @@ button:focus-visible {
   fill: #ffca82;
   font-size: 12px;
 }
-  /* 推算列車：純粹按到站倒數及假設車程計算 */
+
 .estimated-train {
   fill: #ffe082;
   stroke: #171717;
@@ -199,10 +204,9 @@ button:focus-visible {
   margin: 0;
   padding: 10px 14px;
   border-top: 1px solid #303030;
-  background: #151515;
   color: #c0c8c3;
   font-size: 11px;
-  line-height: 1.7;
+  line-height: 1.8;
 }
 
 .train-key {
@@ -210,7 +214,6 @@ button:focus-visible {
   width: 9px;
   height: 16px;
   margin-right: 5px;
-  border: 1px solid #171717;
   border-radius: 3px;
   background: #ffe082;
   vertical-align: middle;
@@ -220,40 +223,18 @@ button:focus-visible {
 
 <body>
 <main>
-  <section class="board" aria-labelledby="boardTitle">
-    <div class="toolbar">
-      <div>
-        <h1 id="boardTitle">觀塘綫 · 鑽石山 ⇄ 旺角</h1>
-        <p id="status" class="status" role="status">準備讀取預報</p>
-      </div>
-      <button id="refreshButton" type="button">更新預報</button>
+  <header class="toolbar">
+    <div>
+      <h1>港鐵到站倒數</h1>
+      <p id="status" class="status" role="status">準備讀取預報</p>
     </div>
+    <button id="refreshButton" type="button">更新預報</button>
+  </header>
 
-    <div class="rail-header">
-      <div class="rail-pill">觀塘綫</div>
-      <div class="rail-subtitle">鑽石山 ⇄ 旺角</div>
-    </div>
-
-    <div class="rail-directions">
-      <span>↓ 往旺角<small>黃埔方向</small></span>
-      <span>↑ 往鑽石山<small>調景嶺方向</small></span>
-    </div>
-
-    <svg id="railArt"
-      class="rail-art"
-      viewBox="0 0 420 944"
-      role="img"
-      aria-labelledby="svgTitle svgDescription">
-      <title id="svgTitle">觀塘綫雙向到站預報</title>
-      <desc id="svgDescription">
-        鑽石山至旺角各站的雙向到站倒數。
-        左邊為黃埔方向，右邊為調景嶺方向。
-      </desc>
-    </svg>
-  </section>
+  <div id="boards"></div>
 
   <noscript>
-    <p>請啟用 JavaScript，以顯示即時到站倒數。</p>
+    <p>請啟用 JavaScript，以顯示到站倒數。</p>
   </noscript>
 </main>
 
@@ -269,43 +250,84 @@ const SETTINGS = {
   sourceStale: 120000,
   futureTolerance: 60000,
   grace: 10000,
-  maxRequests: 4
+  maxRequests: 4,
+
+  // 所有站間一律假設行 130 秒
+  travelTime: 130000
 };
 
-const STOPS = [
-  ["DIH", "鑽石山"],
-  ["WTS", "黃大仙"],
-  ["LOF", "樂富"],
-  ["KOT", "九龍塘"],
-  ["SKM", "石硤尾"],
-  ["PRE", "太子"],
-  ["MOK", "旺角"]
+const GEOMETRY = {
+  top: 70,
+  gap: 134
+};
+
+const LINES = [
+  {
+    code: "KTL",
+    name: "觀塘綫",
+    color: "#00a040",
+    section: "鑽石山 ⇄ 旺角",
+    stops: [
+      ["DIH", "鑽石山"],
+      ["WTS", "黃大仙"],
+      ["LOF", "樂富"],
+      ["KOT", "九龍塘"],
+      ["SKM", "石硤尾"],
+      ["PRE", "太子"],
+      ["MOK", "旺角"]
+    ],
+
+    // 左軌由圖頂向下；右軌由圖底向上
+    sides: [
+      { direction: "DOWN", label: "往旺角", destination: "黃埔" },
+      { direction: "UP", label: "往鑽石山", destination: "調景嶺" }
+    ]
+  },
+
+  {
+    code: "ISL",
+    name: "港島綫",
+    color: "#0075c9",
+    section: "金鐘 ⇄ 鰂魚涌",
+    stops: [
+      ["ADM", "金鐘"],
+      ["WAC", "灣仔"],
+      ["CAB", "銅鑼灣"],
+      ["TIH", "天后"],
+      ["FOH", "炮台山"],
+      ["NOP", "北角"],
+      ["QUB", "鰂魚涌"]
+    ],
+    sides: [
+      { direction: "UP", label: "往鰂魚涌", destination: "柴灣" },
+      { direction: "DOWN", label: "往金鐘", destination: "堅尼地城" }
+    ]
+  }
 ];
-
-const DIRECTIONS = {
-  DOWN: "黃埔",
-  UP: "調景嶺"
-};
 
 const DESTINATIONS = {
   WHA: "黃埔",
   TIK: "調景嶺",
-  HOM: "何文田"
+  HOM: "何文田",
+  CHW: "柴灣",
+  KET: "堅尼地城"
 };
 
 const NS = "http://www.w3.org/2000/svg";
-const svg = document.getElementById("railArt");
+const boardsNode = document.getElementById("boards");
 const statusNode = document.getElementById("status");
 const refreshButton = document.getElementById("refreshButton");
 
 const states = new Map();
 const cells = [];
+const trainMarkers = [];
+const boardViews = [];
 
 let refreshing = false;
 let offline = navigator.onLine === false;
 let nextRefreshAt = Date.now();
 
-const minuteFormat = new Intl.DateTimeFormat("en-GB", {
+const timeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Hong_Kong",
   hour: "2-digit",
   minute: "2-digit",
@@ -322,9 +344,24 @@ const clockFormat = new Intl.DateTimeFormat("en-GB", {
 
 /* ---------- 工具 ---------- */
 
+function stateKey(line, station) {
+  return `${line}-${station}`;
+}
+
 function setText(node, value) {
-  const next = String(value ?? "");
-  if (node.textContent !== next) node.textContent = next;
+  const text = String(value ?? "");
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function svgNode(tag, attrs = {}, content = "") {
+  const node = document.createElementNS(NS, tag);
+
+  for (const [key, value] of Object.entries(attrs)) {
+    node.setAttribute(key, String(value));
+  }
+
+  if (content) node.textContent = content;
+  return node;
 }
 
 function parseTime(value) {
@@ -352,250 +389,11 @@ function firstTime(...values) {
 function countdown(time, now) {
   const seconds = Math.max(0, Math.ceil((time - now) / 1000));
 
-  return seconds === 0
-    ? "到站"
-    : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  if (!seconds) return "到站";
+
+  return `${Math.floor(seconds / 60)}:` +
+    String(seconds % 60).padStart(2, "0");
 }
-
-function svgNode(tag, attributes = {}, content = "") {
-  const node = document.createElementNS(NS, tag);
-
-  for (const [key, value] of Object.entries(attributes)) {
-    node.setAttribute(key, String(value));
-  }
-
-  if (content) node.textContent = content;
-  return node;
-}
-
-/* ---------- 建立路線圖 ---------- */
-
-function buildBoard() {
-  const top = 70;
-  const gap = 134;
-  const height = top * 2 + gap * (STOPS.length - 1);
-
-  svg.setAttribute("viewBox", `0 0 420 ${height}`);
-
-  for (const x of [140, 280]) {
-    svg.appendChild(svgNode("line", {
-      x1: x, y1: 0,
-      x2: x, y2: height,
-      class: "rail-track"
-    }));
-  }
-
-  STOPS.forEach(([code, name], index) => {
-    const y = top + index * gap;
-
-    states.set(code, {
-      receivedAt: null,
-      sourceAt: null,
-      error: "",
-      warning: "",
-      arrivals: { DOWN: [], UP: [] }
-    });
-
-    for (const x of [140, 280]) {
-      svg.appendChild(svgNode("circle", {
-        cx: x,
-        cy: y,
-        r: 10,
-        class: "rail-station"
-      }));
-    }
-
-    svg.appendChild(svgNode("text", {
-      x: 210,
-      y,
-      class: "rail-name"
-    }, name));
-
-    ["DOWN", "UP"].forEach((direction, side) => {
-      const left = side === 0;
-      const x = left ? 18 : 316;
-      const middle = x + 43;
-      const bubbleY = y + (left ? 14 : -14);
-
-      const group = svgNode("g");
-      const title = svgNode("title");
-
-      const time = svgNode("text", {
-        x: middle,
-        y: bubbleY + 1,
-        class: "rail-countdown"
-      }, "—");
-
-      const destination = svgNode("text", {
-        x: middle,
-        y: bubbleY - 30,
-        class: "rail-destination"
-      });
-
-      const following = svgNode("text", {
-        x: middle,
-        y: bubbleY + 35,
-        class: "rail-following"
-      }, "等候預報");
-
-      group.append(
-        title,
-
-        svgNode("line", {
-          x1: left ? 140 : 280,
-          y1: bubbleY,
-          x2: left ? x + 86 : x,
-          y2: bubbleY,
-          class: "rail-link"
-        }),
-
-        svgNode("rect", {
-          x,
-          y: bubbleY - 17,
-          width: 86,
-          height: 34,
-          rx: 17,
-          class: "rail-bubble"
-        }),
-
-        time,
-        destination,
-        following
-      );
-
-      svg.appendChild(group);
-
-      cells.push({
-        code, name, direction,
-        group, title, time, destination, following
-      });
-    });
-  });
-}
-
-/* ---------- 讀取港鐵 API ---------- */
-
-async function fetchStation(code) {
-  const state = states.get(code);
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    SETTINGS.timeout
-  );
-
-  try {
-    const url =
-      "https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php" +
-      `?line=KTL&sta=${encodeURIComponent(code)}&lang=TC`;
-
-    const response = await fetch(url, {
-      signal: controller.signal,
-      cache: "no-store",
-      credentials: "omit"
-    });
-
-    if (!response.ok) {
-      throw new Error(`服務暫不可用（${response.status}）`);
-    }
-
-    const json = await response.json();
-
-    if (!json || typeof json !== "object") {
-      throw new Error("港鐵回應格式錯誤");
-    }
-
-    const receivedAt = Date.now();
-    const sourceAt = firstTime(
-      json.sys_time, json.curr_time, json.cur_time
-    );
-
-    if (Number(json.status) === 0) {
-      Object.assign(state, {
-        receivedAt,
-        sourceAt,
-        error: "",
-        warning: json.message || "港鐵服務安排有變",
-        arrivals: { DOWN: [], UP: [] }
-      });
-      return;
-    }
-
-    if (Number(json.status) !== 1) {
-      throw new Error(json.message || "港鐵暫無資料");
-    }
-
-    const station = json.data?.[`KTL-${code}`];
-
-    if (!station || typeof station !== "object") {
-      throw new Error("未收到車站資料");
-    }
-
-    const arrivals = {};
-    let invalidCount = 0;
-
-    for (const direction of ["DOWN", "UP"]) {
-      const trains = station[direction] ?? [];
-
-      if (!Array.isArray(trains)) {
-        throw new Error("港鐵班次格式錯誤");
-      }
-
-      arrivals[direction] = trains
-        .map(train => {
-          const time = parseTime(train?.time);
-
-          if (time === null) {
-            invalidCount++;
-            return null;
-          }
-
-          return {
-            time,
-            destination:
-              DESTINATIONS[train.dest] ||
-              train.dest ||
-              DIRECTIONS[direction],
-            platform: train.plat == null ? "" : String(train.plat)
-          };
-        })
-        .filter(Boolean)
-        .sort((a, b) => a.time - b.time);
-    }
-
-    const warning = [];
-
-    if (String(json.isdelay).toUpperCase() === "Y") {
-      warning.push(json.message || "服務延誤");
-    }
-
-    if (invalidCount) warning.push("部分預報時間無效");
-
-    Object.assign(state, {
-      receivedAt,
-      sourceAt: firstTime(
-        station.sys_time,
-        station.curr_time,
-        json.sys_time,
-        json.curr_time,
-        json.cur_time
-      ),
-      arrivals,
-      warning: warning.join(" · "),
-      error: ""
-    });
-  } catch (error) {
-    state.error = error?.name === "AbortError"
-      ? "連線逾時"
-      : error instanceof Error
-        ? error.message
-        : "未能取得資料";
-  } finally {
-    clearTimeout(timer);
-    render();
-  }
-}
-
-/* ---------- 更新畫面 ---------- */
 
 function staleReasons(state, now) {
   const reasons = [];
@@ -623,17 +421,326 @@ function staleReasons(state, now) {
   return reasons;
 }
 
+/* ---------- 建立兩幅路線圖 ---------- */
+
+function buildBoard(line) {
+  const section = document.createElement("section");
+  section.className = "board";
+  section.style.setProperty("--rail", line.color);
+
+  // 以下 HTML 只來自上面的固定路線設定，不含 API 資料。
+  section.innerHTML = `
+    <div class="rail-header">
+      <h2 class="rail-pill">${line.name}</h2>
+      <div class="rail-subtitle">${line.section}</div>
+    </div>
+
+    <div class="board-status">準備讀取預報</div>
+
+    <div class="rail-directions">
+      <span>
+        ↓ ${line.sides[0].label}
+        <small>${line.sides[0].destination}方向</small>
+      </span>
+      <span>
+        ↑ ${line.sides[1].label}
+        <small>${line.sides[1].destination}方向</small>
+      </span>
+    </div>
+
+    <p class="train-note">
+      <span class="train-key" aria-hidden="true"></span>
+      黃色車仔＝推算位置，並非實時定位。
+      假設每站車程 130 秒、勻速行駛，不計停站時間。
+    </p>
+  `;
+
+  const height =
+    GEOMETRY.top * 2 +
+    GEOMETRY.gap * (line.stops.length - 1);
+
+  const svg = svgNode("svg", {
+    class: "rail-art",
+    viewBox: `0 0 420 ${height}`,
+    role: "img",
+    "aria-label":
+      `${line.name}，${line.section}雙向到站倒數及推算列車位置`
+  });
+
+  section.insertBefore(svg, section.querySelector(".train-note"));
+  boardsNode.appendChild(section);
+
+  boardViews.push({
+    line,
+    status: section.querySelector(".board-status")
+  });
+
+  for (const x of [140, 280]) {
+    svg.appendChild(svgNode("line", {
+      x1: x, y1: 0,
+      x2: x, y2: height,
+      class: "rail-track"
+    }));
+  }
+
+  line.stops.forEach(([code, name], index) => {
+    const key = stateKey(line.code, code);
+    const y = GEOMETRY.top + index * GEOMETRY.gap;
+
+    states.set(key, {
+      receivedAt: null,
+      sourceAt: null,
+      error: "",
+      warning: "",
+      arrivals: { UP: [], DOWN: [] }
+    });
+
+    for (const x of [140, 280]) {
+      svg.appendChild(svgNode("circle", {
+        cx: x,
+        cy: y,
+        r: 10,
+        class: "rail-station"
+      }));
+    }
+
+    svg.appendChild(svgNode("text", {
+      x: 210,
+      y,
+      class: "rail-name"
+    }, name));
+
+    line.sides.forEach((side, sideIndex) => {
+      const left = sideIndex === 0;
+      const x = left ? 18 : 316;
+      const centreX = x + 43;
+      const bubbleY = y + (left ? 14 : -14);
+
+      const group = svgNode("g");
+      const title = svgNode("title");
+
+      const time = svgNode("text", {
+        x: centreX,
+        y: bubbleY + 1,
+        class: "rail-countdown"
+      }, "—");
+
+      const destination = svgNode("text", {
+        x: centreX,
+        y: bubbleY - 30,
+        class: "rail-destination"
+      });
+
+      const following = svgNode("text", {
+        x: centreX,
+        y: bubbleY + 35,
+        class: "rail-following"
+      }, "等候預報");
+
+      group.append(
+        title,
+        svgNode("line", {
+          x1: left ? 140 : 280,
+          y1: bubbleY,
+          x2: left ? x + 86 : x,
+          y2: bubbleY,
+          class: "rail-link"
+        }),
+        svgNode("rect", {
+          x,
+          y: bubbleY - 17,
+          width: 86,
+          height: 34,
+          rx: 17,
+          class: "rail-bubble"
+        }),
+        time,
+        destination,
+        following
+      );
+
+      svg.appendChild(group);
+
+      cells.push({
+        key, name, side,
+        group, title, time, destination, following
+      });
+    });
+  });
+
+  // 每段路軌、每方向各放一個推算車仔。
+  const trainLayer = svgNode("g", { "aria-hidden": "true" });
+
+  for (let segment = 0; segment < line.stops.length - 1; segment++) {
+    line.sides.forEach((side, sideIndex) => {
+      const downScreen = sideIndex === 0;
+
+      const originIndex = downScreen ? segment : segment + 1;
+      const targetIndex = downScreen ? segment + 1 : segment;
+
+      const rect = svgNode("rect", {
+        x: (downScreen ? 140 : 280) - 6,
+        y: 0,
+        width: 12,
+        height: 24,
+        rx: 3,
+        class: "estimated-train",
+        visibility: "hidden"
+      });
+
+      trainLayer.appendChild(rect);
+
+      trainMarkers.push({
+        rect,
+        direction: side.direction,
+        key: stateKey(line.code, line.stops[targetIndex][0]),
+        originY: GEOMETRY.top + originIndex * GEOMETRY.gap,
+        targetY: GEOMETRY.top + targetIndex * GEOMETRY.gap
+      });
+    });
+  }
+
+  svg.appendChild(trainLayer);
+}
+
+/* ---------- 取得 API 資料 ---------- */
+
+async function fetchStation(line, code) {
+  const state = states.get(stateKey(line.code, code));
+  const controller = new AbortController();
+
+  const timer = setTimeout(
+    () => controller.abort(),
+    SETTINGS.timeout
+  );
+
+  try {
+    const url =
+      "https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php" +
+      `?line=${line.code}&sta=${code}&lang=TC`;
+
+    const response = await fetch(url, {
+      signal: controller.signal,
+      cache: "no-store",
+      credentials: "omit"
+    });
+
+    if (!response.ok) {
+      throw new Error(`服務暫不可用（${response.status}）`);
+    }
+
+    const json = await response.json();
+
+    if (!json || typeof json !== "object") {
+      throw new Error("港鐵回應格式錯誤");
+    }
+
+    const receivedAt = Date.now();
+    const sourceAt = firstTime(
+      json.sys_time, json.curr_time, json.cur_time
+    );
+
+    if (Number(json.status) === 0) {
+      Object.assign(state, {
+        receivedAt,
+        sourceAt,
+        error: "",
+        warning: String(json.message || "港鐵暫無服務預報"),
+        arrivals: { UP: [], DOWN: [] }
+      });
+      return;
+    }
+
+    if (Number(json.status) !== 1) {
+      throw new Error(String(json.message || "港鐵暫無資料"));
+    }
+
+    const station = json.data?.[`${line.code}-${code}`];
+
+    if (!station || typeof station !== "object") {
+      throw new Error("未收到車站資料");
+    }
+
+    const arrivals = {};
+    let invalidCount = 0;
+
+    for (const direction of ["UP", "DOWN"]) {
+      const trains = station[direction] ?? [];
+
+      if (!Array.isArray(trains)) {
+        throw new Error("港鐵班次格式錯誤");
+      }
+
+      const fallback = line.sides.find(
+        side => side.direction === direction
+      ).destination;
+
+      arrivals[direction] = trains.map(train => {
+        const time = parseTime(train?.time);
+
+        if (time === null) {
+          invalidCount++;
+          return null;
+        }
+
+        return {
+          time,
+          destination:
+            DESTINATIONS[train.dest] ||
+            train.dest ||
+            fallback,
+          platform: train.plat == null ? "" : String(train.plat)
+        };
+      }).filter(Boolean).sort((a, b) => a.time - b.time);
+    }
+
+    const warnings = [];
+
+    if (String(json.isdelay).toUpperCase() === "Y") {
+      warnings.push(String(json.message || "服務延誤"));
+    }
+
+    if (invalidCount) warnings.push("部分預報時間無效");
+
+    Object.assign(state, {
+      receivedAt,
+      sourceAt: firstTime(
+        station.sys_time,
+        station.curr_time,
+        json.sys_time,
+        json.curr_time,
+        json.cur_time
+      ),
+      error: "",
+      warning: warnings.join(" · "),
+      arrivals
+    });
+  } catch (error) {
+    // 保留舊預報，但標記為失效，停止倒數及隱藏車仔。
+    state.error = error?.name === "AbortError"
+      ? "連線逾時"
+      : error instanceof Error
+        ? error.message
+        : "未能取得資料";
+  } finally {
+    clearTimeout(timer);
+    render();
+  }
+}
+
+/* ---------- 到站倒數 ---------- */
+
 function render() {
   const now = Date.now();
 
   for (const cell of cells) {
-    const state = states.get(cell.code);
+    const state = states.get(cell.key);
     const reasons = staleReasons(state, now);
     const stale = reasons.length > 0;
 
     const arrivals = stale
-      ? state.arrivals[cell.direction]
-      : state.arrivals[cell.direction].filter(
+      ? state.arrivals[cell.side.direction]
+      : state.arrivals[cell.side.direction].filter(
           train => train.time >= now - SETTINGS.grace
         );
 
@@ -643,7 +750,7 @@ function render() {
       cell.time,
       first
         ? stale
-          ? `舊 ${minuteFormat.format(first.time)}`
+          ? `舊 ${timeFormat.format(first.time)}`
           : countdown(first.time, now)
         : stale ? "未能更新" : "—"
     );
@@ -675,7 +782,7 @@ function render() {
 
     setText(cell.title, [
       `${cell.name}站`,
-      `往${DIRECTIONS[cell.direction]}`,
+      `往${cell.side.destination}`,
       first
         ? `預計到站 ${clockFormat.format(first.time)}`
         : "暫無預報",
@@ -685,54 +792,113 @@ function render() {
     ].filter(Boolean).join(" · "));
   }
 
-  const allStates = [...states.values()];
-  const received = allStates.filter(
-    state => state.receivedAt !== null
-  );
+  for (const view of boardViews) {
+    const lineStates = view.line.stops.map(([code]) =>
+      states.get(stateKey(view.line.code, code))
+    );
 
-  const issues = allStates.filter(state =>
-    staleReasons(state, now).length || state.warning
-  );
+    const received = lineStates.filter(
+      state => state.receivedAt !== null
+    );
 
-  const latest = received.length
-    ? Math.max(...received.map(state => state.receivedAt))
-    : null;
+    const issues = lineStates.filter(state =>
+      staleReasons(state, now).length || state.warning
+    );
 
-  const warnings = [...new Set(
-    allStates.map(state => state.warning).filter(Boolean)
-  )];
+    const warnings = [...new Set(
+      lineStates.map(state => state.warning).filter(Boolean)
+    )];
 
-  const messages = [
+    const latest = received.length
+      ? Math.max(...received.map(state => state.receivedAt))
+      : null;
+
+    setText(view.status, [
+      latest !== null
+        ? `最近取得 ${clockFormat.format(latest)}`
+        : "等候預報",
+      received.length < lineStates.length
+        ? `${received.length}/${lineStates.length} 站已取得資料`
+        : "",
+      issues.length ? `${issues.length} 個站有提示` : "",
+      ...warnings
+    ].filter(Boolean).join(" · "));
+  }
+
+  setText(statusNode,
     offline
-      ? "離線 · 倒數暫停"
+      ? "離線 · 倒數暫停，推算車仔隱藏"
       : refreshing
-        ? "更新中…"
+        ? "更新兩條路綫預報中…"
         : document.hidden
           ? "背景暫停更新"
-          : `${Math.max(0, Math.ceil(
-              (nextRefreshAt - now) / 1000
-            ))} 秒後更新`,
+          : `每 15 秒更新 · ${Math.max(
+              0, Math.ceil((nextRefreshAt - now) / 1000)
+            )} 秒後更新`
+  );
 
-    latest !== null
-      ? `最近取得 ${clockFormat.format(latest)}`
-      : "",
+  refreshButton.disabled = refreshing || offline;
 
-    received.length < STOPS.length
-      ? "部分車站等候預報"
-      : "",
-
-    issues.length
-      ? `${issues.length} 個站有提示（長按／滑鼠移到氣泡查看）`
-      : "",
-
-    ...warnings
-  ];
-
-  setText(statusNode, messages.filter(Boolean).join(" · "));
-  refreshButton.disabled = offline || refreshing;
+  renderTrains(now);
 }
 
-/* ---------- 並行限制及自動更新 ---------- */
+/* ---------- 推算車仔位置 ---------- */
+
+function renderTrains(now) {
+  for (const marker of trainMarkers) {
+    const state = states.get(marker.key);
+
+    if (
+      state.receivedAt === null ||
+      staleReasons(state, now).length
+    ) {
+      marker.rect.setAttribute("visibility", "hidden");
+      continue;
+    }
+
+    // 只畫目標站未來 130 秒內到站的最近一班。
+    const arrival = state.arrivals[marker.direction].find(train => {
+      const remaining = train.time - now;
+      return remaining >= 0 && remaining <= SETTINGS.travelTime;
+    });
+
+    if (!arrival) {
+      marker.rect.setAttribute("visibility", "hidden");
+      continue;
+    }
+
+    const remaining = arrival.time - now;
+    const progress = Math.max(
+      0, Math.min(1, 1 - remaining / SETTINGS.travelTime)
+    );
+
+    const centreY =
+      marker.originY +
+      (marker.targetY - marker.originY) * progress;
+
+    marker.rect.setAttribute("y", centreY - 12);
+    marker.rect.setAttribute("visibility", "visible");
+  }
+}
+
+// 每幀按目前時間計算，令車仔平滑移動。
+let animationId = null;
+
+function animate() {
+  animationId = null;
+  if (document.hidden) return;
+
+  renderTrains(Date.now());
+  animationId = requestAnimationFrame(animate);
+}
+
+function startAnimation() {
+  if (!document.hidden && animationId === null) {
+    animationId = requestAnimationFrame(animate);
+  }
+}
+
+/* ---------- 自動及手動更新 ---------- */
 
 async function refresh() {
   if (refreshing || offline || document.hidden) return;
@@ -740,20 +906,24 @@ async function refresh() {
   refreshing = true;
   render();
 
-  const codes = STOPS.map(([code]) => code);
+  // 兩條綫共用並行限制，最多同時發出 4 個請求。
+  const jobs = LINES.flatMap(line =>
+    line.stops.map(([code]) => ({ line, code }))
+  );
+
   let index = 0;
 
   async function worker() {
-    while (index < codes.length) {
-      const code = codes[index++];
-      await fetchStation(code);
+    while (index < jobs.length) {
+      const job = jobs[index++];
+      await fetchStation(job.line, job.code);
     }
   }
 
   try {
     await Promise.all(
       Array.from(
-        { length: Math.min(SETTINGS.maxRequests, codes.length) },
+        { length: Math.min(SETTINGS.maxRequests, jobs.length) },
         () => worker()
       )
     );
@@ -778,193 +948,34 @@ window.addEventListener("online", () => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) {
-    offline = navigator.onLine === false;
-    render();
-    void refresh();
+  if (document.hidden) {
+    if (animationId !== null) {
+      cancelAnimationFrame(animationId);
+      animationId = null;
+    }
   } else {
-    render();
+    offline = navigator.onLine === false;
+    startAnimation();
+    void refresh();
   }
+
+  render();
 });
 
 window.addEventListener("pageshow", event => {
   if (!event.persisted) return;
 
   offline = navigator.onLine === false;
+  startAnimation();
   render();
   void refresh();
 });
 
-/* ---------- 推算列車位置 ---------- */
-
-const TRAIN_MODEL = {
-  travelTime: 130 * 1000, // 假設站與站之間行 130 秒
-  top: 70,               // 同 buildBoard() 的 top 一樣
-  gap: 134,              // 同 buildBoard() 的 gap 一樣
-  width: 12,
-  height: 24
-};
-
-const estimatedTrains = [];
-
-let trainAnimationId = null;
-
-function buildEstimatedTrains() {
-  const layer = svgNode("g", {
-    "aria-hidden": "true"
-  });
-
-  /*
-   * 每段路軌，每個方向各放一個車仔。
-   *
-   * DOWN：
-   * 鑽石山 → 黃大仙 → …… → 旺角
-   *
-   * UP：
-   * 旺角 → 太子 → …… → 鑽石山
-   */
-  for (let segment = 0; segment < STOPS.length - 1; segment++) {
-    for (const direction of ["DOWN", "UP"]) {
-      const down = direction === "DOWN";
-
-      const originIndex = down ? segment : segment + 1;
-      const targetIndex = down ? segment + 1 : segment;
-
-      const originY =
-        TRAIN_MODEL.top + originIndex * TRAIN_MODEL.gap;
-
-      const targetY =
-        TRAIN_MODEL.top + targetIndex * TRAIN_MODEL.gap;
-
-      const x = down ? 140 : 280;
-
-      const rect = svgNode("rect", {
-        x: x - TRAIN_MODEL.width / 2,
-        y: 0,
-        width: TRAIN_MODEL.width,
-        height: TRAIN_MODEL.height,
-        rx: 3,
-        class: "estimated-train",
-        visibility: "hidden"
-      });
-
-      layer.appendChild(rect);
-
-      estimatedTrains.push({
-        rect,
-        direction,
-        targetCode: STOPS[targetIndex][0],
-        originY,
-        targetY
-      });
-    }
-  }
-
-  // 車仔放喺最上層，確保唔會畀路軌遮住。
-  svg.appendChild(layer);
-}
-
-function hideEstimatedTrains() {
-  for (const train of estimatedTrains) {
-    train.rect.setAttribute("visibility", "hidden");
-  }
-}
-
-function renderEstimatedTrains(now = Date.now()) {
-  for (const train of estimatedTrains) {
-    const state = states.get(train.targetCode);
-
-    /*
-     * 冇資料、離線或來源過期：
-     * 唔繼續估位置，避免顯示假動態。
-     */
-    if (
-      !state ||
-      state.receivedAt === null ||
-      staleReasons(state, now).length
-    ) {
-      train.rect.setAttribute("visibility", "hidden");
-      continue;
-    }
-
-    /*
-     * 用「前往目標站」的預報推算。
-     *
-     * 只處理未來 130 秒內到站的班次：
-     * 超過 130 秒，代表按模型仍未進入呢段路軌。
-     *
-     * 每段、每方向只畫最近一班。
-     */
-    const arrival = state.arrivals[train.direction].find(item => {
-      const remaining = item.time - now;
-
-      return remaining >= 0 &&
-        remaining <= TRAIN_MODEL.travelTime;
-    });
-
-    if (!arrival) {
-      train.rect.setAttribute("visibility", "hidden");
-      continue;
-    }
-
-    const remaining = arrival.time - now;
-
-    // progress：0 = 上一站；1 = 目標站。
-    const progress = Math.max(
-      0,
-      Math.min(1, 1 - remaining / TRAIN_MODEL.travelTime)
-    );
-
-    const centreY =
-      train.originY +
-      (train.targetY - train.originY) * progress;
-
-    train.rect.setAttribute(
-      "y",
-      centreY - TRAIN_MODEL.height / 2
-    );
-
-    train.rect.setAttribute("visibility", "visible");
-  }
-}
-
-function trainAnimationFrame() {
-  trainAnimationId = null;
-
-  if (document.hidden) return;
-
-  renderEstimatedTrains(Date.now());
-
-  trainAnimationId =
-    requestAnimationFrame(trainAnimationFrame);
-}
-
-function startTrainAnimation() {
-  if (document.hidden || trainAnimationId !== null) return;
-
-  trainAnimationId =
-    requestAnimationFrame(trainAnimationFrame);
-}
-
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    if (trainAnimationId !== null) {
-      cancelAnimationFrame(trainAnimationId);
-      trainAnimationId = null;
-    }
-
-    hideEstimatedTrains();
-  } else {
-    startTrainAnimation();
-  }
-});
-
 /* ---------- 啟動 ---------- */
 
-buildBoard();
-buildEstimatedTrains();
+LINES.forEach(buildBoard);
 render();
-startTrainAnimation();
+startAnimation();
 void refresh();
 
 setInterval(() => {
