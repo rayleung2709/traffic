@@ -280,12 +280,20 @@ const GEOMETRY = {
 };
 
 const LINES = [
-  {
+{
     code: "KTL",
     name: "觀塘綫",
     color: "#00a040",
-    section: "鑽石山 ⇄ 旺角",
+    section: "油塘 ⇄ 旺角",
+
+    // 圖頂為油塘，圖底為旺角。
     stops: [
+      ["YAT", "油塘"],
+      ["LAT", "藍田"],
+      ["KWT", "觀塘"],
+      ["NTK", "牛頭角"],
+      ["KOB", "九龍灣"],
+      ["CHH", "彩虹"],
       ["DIH", "鑽石山"],
       ["WTS", "黃大仙"],
       ["LOF", "樂富"],
@@ -294,6 +302,7 @@ const LINES = [
       ["PRE", "太子"],
       ["MOK", "旺角"]
     ],
+
     sides: [
       {
         direction: "DOWN",
@@ -302,7 +311,7 @@ const LINES = [
       },
       {
         direction: "UP",
-        label: "往鑽石山",
+        label: "往油塘",
         destination: "調景嶺"
       }
     ]
