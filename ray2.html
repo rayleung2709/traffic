@@ -5,7 +5,7 @@
 <meta name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>港鐵到站倒數及推算列車位置</title>
+<title>港鐵到站倒數及多站推算列車位置</title>
 
 <style>
 :root {
@@ -193,17 +193,33 @@ button:focus-visible {
   text-anchor: middle;
 }
 
-.is-soon .rail-countdown { fill: #c4ffdf; }
+.is-soon .rail-countdown {
+  fill: #c4ffdf;
+}
 
 .is-old .rail-countdown {
   fill: #ffca82;
   font-size: 12px;
 }
 
+.is-retained .rail-bubble {
+  stroke: #e5ac54;
+}
+
 .estimated-train {
   fill: #ffe082;
   stroke: #171717;
   stroke-width: 2;
+}
+
+.estimated-train.is-uncertain {
+  fill: #e9b568;
+  stroke: #5c401d;
+  stroke-dasharray: 3 2;
+}
+
+.train-window {
+  fill: #42391d;
   pointer-events: none;
 }
 
@@ -240,8 +256,9 @@ button:focus-visible {
   </header>
 
   <p class="intro">
-    每站倒數來自港鐵預報。黃色車仔則以每個方向的基準站預報，
-    按每站 130 秒倒推位置，並非實時定位。
+    每站倒數來自該站港鐵預報。黃色車仔會嘗試串連沿途各站班次，
+    逐段估算位置，並非實時定位。
+    缺少相鄰站資料時，才以每段 130 秒作後備估算。
   </p>
 
   <div id="boards"></div>
@@ -261,24 +278,36 @@ button:focus-visible {
 const SETTINGS = {
   refresh: 15000,
   timeout: 8000,
+  maxRequests: 4,
+
   stale: 70000,
   sourceStale: 120000,
   futureTolerance: 60000,
-  grace: 10000,
-  maxRequests: 4,
 
-  // 每站假設 130 秒，單位為毫秒。
-  // 不另外計算停站時間。
- travelTime: 130 * 1000,
+  // 視覺停站時間，不代表真實停站時間。
+  arrivalHold: 8000,
 
-  // 最後 45 秒鎖定動畫到站時間
-  arrivalLock: 45 * 1000,
+  // 僅缺少相鄰站證據時使用。
+  fallbackTravel: 130000,
 
-  // 到站後停留 8 秒
-  arrivalHold: 8 * 1000,
+  // 跨站配對的合理時間範圍，不是實際車程表。
+  minSegment: 40000,
+  maxSegment: 300000,
+  crossTolerance: 85000,
 
-  // 新舊預報相差最多 45 秒，嘗試視為同一班
-  matchTolerance: 45 * 1000
+  // 同站跨更新配對容許 ETA 修正幅度。
+  sameStationTolerance: 55000,
+
+  // 只補完「最後一次見到時距到站不多於 45 秒」的預報。
+  finishWindow: 45000,
+
+  // 舊證據最多保留 60 秒；不無限推算。
+  memory: 60000,
+
+  // 缺一站時可嘗試跨兩段配對。
+  maxLinkGap: 2,
+
+  smoothing: 1800
 };
 
 const GEOMETRY = {
@@ -289,13 +318,11 @@ const GEOMETRY = {
 };
 
 const LINES = [
-{
+  {
     code: "KTL",
     name: "觀塘綫",
     color: "#00a040",
     section: "油塘 ⇄ 旺角",
-
-    // 圖頂為油塘，圖底為旺角。
     stops: [
       ["YAT", "油塘"],
       ["LAT", "藍田"],
@@ -311,7 +338,6 @@ const LINES = [
       ["PRE", "太子"],
       ["MOK", "旺角"]
     ],
-
     sides: [
       {
         direction: "DOWN",
@@ -373,10 +399,12 @@ const cells = [];
 const boardViews = [];
 const trainModels = [];
 
+let observationId = 0;
 let refreshing = false;
 let offline = navigator.onLine === false;
 let nextRefreshAt = Date.now();
 let animationId = null;
+let lastFrameAt = null;
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Hong_Kong",
@@ -394,7 +422,7 @@ const clockFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 /* ==================================================
-   2. 共用工具
+   2. 工具
    ================================================== */
 
 function stateKey(line, station) {
@@ -423,7 +451,6 @@ function parseTime(value) {
   let input = value.trim();
   if (!input || input === "-") return null;
 
-  // API 無時區的時間按香港時間處理。
   if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(input)) {
     input = input.replace(" ", "T") + "+08:00";
   }
@@ -443,14 +470,16 @@ function firstTime(...values) {
 function countdown(time, now) {
   const seconds = Math.max(0, Math.ceil((time - now) / 1000));
 
-  if (seconds === 0) return "到站";
-
   return `${Math.floor(seconds / 60)}:` +
     String(seconds % 60).padStart(2, "0");
 }
 
 function stationY(index) {
   return GEOMETRY.top + index * GEOMETRY.gap;
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
 }
 
 function staleReasons(state, now) {
@@ -479,8 +508,95 @@ function staleReasons(state, now) {
   return reasons;
 }
 
+function validState(state, now) {
+  return (
+    state.receivedAt !== null &&
+    !state.suspended &&
+    staleReasons(state, now).length === 0
+  );
+}
+
+function sameDestination(a, b) {
+  return a.destinationCode === b.destinationCode;
+}
+
+/*
+ * 保持前後次序的動態規劃配對。
+ * 不把 API 的 seq 或陣列索引當作列車唯一 ID。
+ *
+ * score(a,b) 回傳 Infinity 代表不接受配對。
+ */
+function orderedPairs(left, right, score) {
+  const n = left.length;
+  const m = right.length;
+  const skip = 1;
+
+  const dp = Array.from(
+    { length: n + 1 },
+    () => Array(m + 1).fill(Infinity)
+  );
+
+  const action = Array.from(
+    { length: n + 1 },
+    () => Array(m + 1).fill("")
+  );
+
+  dp[0][0] = 0;
+
+  for (let i = 0; i <= n; i++) {
+    for (let j = 0; j <= m; j++) {
+      const current = dp[i][j];
+      if (!Number.isFinite(current)) continue;
+
+      if (i < n && current + skip < dp[i + 1][j]) {
+        dp[i + 1][j] = current + skip;
+        action[i + 1][j] = "L";
+      }
+
+      if (j < m && current + skip < dp[i][j + 1]) {
+        dp[i][j + 1] = current + skip;
+        action[i][j + 1] = "R";
+      }
+
+      if (i < n && j < m) {
+        const cost = score(left[i], right[j]);
+
+        if (
+          Number.isFinite(cost) &&
+          current + cost < dp[i + 1][j + 1]
+        ) {
+          dp[i + 1][j + 1] = current + cost;
+          action[i + 1][j + 1] = "M";
+        }
+      }
+    }
+  }
+
+  const result = [];
+  let i = n;
+  let j = m;
+
+  while (i > 0 || j > 0) {
+    const step = action[i][j];
+
+    if (step === "M") {
+      result.push([i - 1, j - 1]);
+      i--;
+      j--;
+    } else if (step === "L") {
+      i--;
+    } else if (step === "R") {
+      j--;
+    } else {
+      break;
+    }
+  }
+
+  return result.reverse();
+}
+
 /* ==================================================
-   3. 建立路線圖及各站倒數
+   3. 建立畫面
    ================================================== */
 
 function buildBoard(line) {
@@ -489,7 +605,7 @@ function buildBoard(line) {
   section.style.setProperty("--rail", line.color);
   section.setAttribute("aria-labelledby", `title-${line.code}`);
 
-  // 這裡只插入上面的固定設定，不插入 API 回傳內容。
+  // 只插入本檔案的固定設定，不插入 API 內容。
   section.innerHTML = `
     <div class="rail-header">
       <h2 id="title-${line.code}" class="rail-pill">${line.name}</h2>
@@ -511,16 +627,18 @@ function buildBoard(line) {
 
     <p class="train-note">
       <span class="train-key" aria-hidden="true"></span>
-      黃色車仔為推算位置，並非實時定位。
-      每站假設 130 秒、勻速行駛、不計停站。
+      黃色車仔使用沿途各站預報，逐段推算位置，並非實時定位。
       <br>
-      左軌以${line.stops[line.stops.length - 1][1]}為基準；
-      右軌以${line.stops[0][1]}為基準。
-      只顯示基準站已提供預報、且推算位於圖內的列車。
+      到站停留 8 秒屬視覺效果；
+      虛線橙色車仔表示單站後備估算、缺站或舊證據補完。
+      <br>
+      沒有列車唯一 ID，跨站配對可能出錯；
+      相鄰站證據不足時才使用每段 130 秒。
     </p>
   `;
 
-  const height = GEOMETRY.top * 2 +
+  const height =
+    GEOMETRY.top * 2 +
     GEOMETRY.gap * (line.stops.length - 1);
 
   const svg = svgNode("svg", {
@@ -528,7 +646,7 @@ function buildBoard(line) {
     viewBox: `0 0 420 ${height}`,
     role: "img",
     "aria-label":
-      `${line.name}，${line.section}雙向到站倒數及推算列車位置`
+      `${line.name}，${line.section}雙向到站倒數及多站推算列車位置`
   });
 
   section.insertBefore(svg, section.querySelector(".train-note"));
@@ -561,6 +679,7 @@ function buildBoard(line) {
       sourceAt: null,
       error: "",
       warning: "",
+      suspended: false,
       arrivals: { UP: [], DOWN: [] }
     });
 
@@ -643,30 +762,29 @@ function buildBoard(line) {
     });
   });
 
-  /* 每個方向一個模型：
-     左軌以圖底的站為基準，向上倒推。
-     右軌以圖頂的站為基準，向下倒推。
-     不再由沿途各站各自產生車仔。 */
-
-  const trainLayer = svgNode("g", { "aria-hidden": "true" });
+  const trainLayer = svgNode("g");
   svg.appendChild(trainLayer);
 
   line.sides.forEach((side, sideIndex) => {
-    const downScreen = sideIndex === 0;
-    const anchorIndex = downScreen ? line.stops.length - 1 : 0;
+    const forward = sideIndex === 0;
+
+    // q 永遠按行車方向由 0 增加。
+    const orderedStops = forward
+      ? [...line.stops]
+      : [...line.stops].reverse();
 
     const model = {
-      key: stateKey(line.code, line.stops[anchorIndex][0]),
+      line,
       direction: side.direction,
-      anchorIndex,
-
-      // 行車方向在圖上是向下 +1，向上 -1。
-      step: downScreen ? 1 : -1,
-
-      x: downScreen ? 140 : 280,
-      segmentCount: line.stops.length - 1,
+      forward,
+      x: forward ? 140 : 280,
+      stops: orderedStops,
       layer: trainLayer,
-      markers: []
+      tracks: [],
+
+      // 每一方向、每一段各自的估算時間。
+      segmentTimes: Array(line.stops.length - 1)
+        .fill(SETTINGS.fallbackTravel)
     };
 
     trainModels.push(model);
@@ -675,7 +793,74 @@ function buildBoard(line) {
 }
 
 /* ==================================================
-   4. 讀取港鐵預報
+   4. 同站預報記憶
+   ================================================== */
+
+function reconcileArrivals(previous, incoming, now) {
+  const old = previous
+    .filter(item =>
+      now - item.lastSeen <= SETTINGS.memory &&
+      item.time >= now - SETTINGS.arrivalHold
+    )
+    .sort((a, b) => a.time - b.time);
+
+  const pairs = orderedPairs(old, incoming, (a, b) => {
+    if (!sameDestination(a, b)) return Infinity;
+
+    if (
+      a.platform &&
+      b.platform &&
+      a.platform !== b.platform
+    ) {
+      return Infinity;
+    }
+
+    const difference = Math.abs(a.time - b.time);
+
+    if (difference > SETTINGS.sameStationTolerance) {
+      return Infinity;
+    }
+
+    return difference / SETTINGS.sameStationTolerance;
+  });
+
+  const oldForNew = new Map(
+    pairs.map(([i, j]) => [j, old[i]])
+  );
+
+  const usedOld = new Set(pairs.map(([i]) => i));
+
+  const result = incoming.map((item, index) => ({
+    ...item,
+    observationId:
+      oldForNew.get(index)?.observationId || ++observationId,
+    lastSeen: now,
+    retained: false
+  }));
+
+  old.forEach((item, index) => {
+    if (usedOld.has(index)) return;
+
+    const wasApproaching =
+      item.time - item.lastSeen <= SETTINGS.finishWindow;
+
+    if (
+      wasApproaching &&
+      item.time >= now - SETTINGS.arrivalHold &&
+      now - item.lastSeen <= SETTINGS.memory
+    ) {
+      result.push({
+        ...item,
+        retained: true
+      });
+    }
+  });
+
+  return result.sort((a, b) => a.time - b.time);
+}
+
+/* ==================================================
+   5. 讀取港鐵預報
    ================================================== */
 
 async function fetchStation(line, code) {
@@ -708,7 +893,8 @@ async function fetchStation(line, code) {
       throw new Error("港鐵回應格式錯誤");
     }
 
-    const receivedAt = Date.now();
+    const now = Date.now();
+
     const sourceAt = firstTime(
       json.sys_time,
       json.curr_time,
@@ -717,8 +903,9 @@ async function fetchStation(line, code) {
 
     if (Number(json.status) === 0) {
       Object.assign(state, {
-        receivedAt,
+        receivedAt: now,
         sourceAt,
+        suspended: true,
         error: "",
         warning: String(json.message || "港鐵暫無服務預報"),
         arrivals: { UP: [], DOWN: [] }
@@ -748,7 +935,7 @@ async function fetchStation(line, code) {
 
       const fallback = line.sides.find(
         side => side.direction === direction
-      ).destination;
+      )?.destination || "";
 
       const parsed = trains.map(train => {
         const time = parseTime(train?.time);
@@ -758,28 +945,36 @@ async function fetchStation(line, code) {
           return null;
         }
 
+        const destinationCode = String(train?.dest || "");
+
         return {
           time,
+          destinationCode,
           destination:
-            DESTINATIONS[train.dest] ||
-            train.dest ||
+            DESTINATIONS[destinationCode] ||
+            destinationCode ||
             fallback,
-          destinationCode: String(train.dest || ""),
-          platform: train.plat == null ? "" : String(train.plat)
+          platform:
+            train?.plat == null ? "" : String(train.plat)
         };
       }).filter(Boolean).sort((a, b) => a.time - b.time);
 
-      // 移除完全相同的預報項目；不是跨站列車識別。
       const seen = new Set();
 
-      arrivals[direction] = parsed.filter(train => {
+      const unique = parsed.filter(item => {
         const key =
-          `${train.time}|${train.destinationCode}|${train.platform}`;
+          `${item.time}|${item.destinationCode}|${item.platform}`;
 
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
       });
+
+      arrivals[direction] = reconcileArrivals(
+        state.arrivals[direction],
+        unique,
+        now
+      );
     }
 
     const warnings = [];
@@ -793,7 +988,7 @@ async function fetchStation(line, code) {
     }
 
     Object.assign(state, {
-      receivedAt,
+      receivedAt: now,
       sourceAt: firstTime(
         station.sys_time,
         station.curr_time,
@@ -801,12 +996,13 @@ async function fetchStation(line, code) {
         json.curr_time,
         json.cur_time
       ),
+      suspended: false,
       error: "",
       warning: warnings.join(" · "),
       arrivals
     });
+
   } catch (error) {
-    // 保留舊資料，但停止倒數及隱藏相關模型車仔。
     state.error = error?.name === "AbortError"
       ? "連線逾時"
       : error instanceof Error
@@ -814,317 +1010,525 @@ async function fetchStation(line, code) {
         : "未能取得資料";
   } finally {
     clearTimeout(timer);
-    syncTrainMarkers();
     render();
   }
 }
 
 /* ==================================================
-   5. 有記憶的車仔＋埋站動畫
+   6. 全站預報串連
    ================================================== */
 
 /*
-  每個方向維持自己的車仔記錄，不再直接用
-  API 陣列第 0、1、2 項當作車仔身份。
+ * 先按行車方向逐站處理。
+ * 相鄰站使用保持班次次序的配對。
+ *
+ * 每項觀測在同一輪只加入一條鏈，
+ * 避免直接把每站預報各自畫成一架車。
+ *
+ * 此處沒有真實列車 ID，所有串連都是啟發式猜配。
+ */
 
-  注意：
-  API 沒有可用於這裡的列車唯一識別碼。
-  以下只按到站時間、目的地及月台猜配，
-  不是可靠的真實列車追蹤。
-*/
+function buildChains(model, now) {
+  const chains = [];
 
-function ensureTrainMemory(model) {
-  if (!model.tracks) {
-    model.tracks = [];
-    model.processedReceivedAt = null;
+  model.stops.forEach(([code], q) => {
+    const key = stateKey(model.line.code, code);
+    const state = states.get(key);
+
+    if (!validState(state, now)) return;
+
+    const observations = state.arrivals[model.direction]
+      .filter(item =>
+        item.time >= now - SETTINGS.arrivalHold &&
+        now - item.lastSeen <= SETTINGS.memory
+      )
+      .map(item => ({
+        ...item,
+        q,
+        key
+      }));
+
+    const active = chains
+      .filter(chain => {
+        const last = chain.points[chain.points.length - 1];
+        const gap = q - last.q;
+
+        return gap >= 1 && gap <= SETTINGS.maxLinkGap;
+      })
+      .sort((a, b) =>
+        predictedAt(model, a, q) -
+        predictedAt(model, b, q)
+      );
+
+    const pairs = orderedPairs(
+      active,
+      observations,
+      (chain, observation) => {
+        if (!sameDestination(chain, observation)) {
+          return Infinity;
+        }
+
+        const last = chain.points[chain.points.length - 1];
+        const gap = q - last.q;
+        const difference = observation.time - last.time;
+
+        if (
+          difference < SETTINGS.minSegment * gap ||
+          difference > SETTINGS.maxSegment * gap
+        ) {
+          return Infinity;
+        }
+
+        const expected = predictedAt(model, chain, q);
+        const error = Math.abs(observation.time - expected);
+        const tolerance = SETTINGS.crossTolerance * gap;
+
+        if (error > tolerance) return Infinity;
+
+        return error / tolerance;
+      }
+    );
+
+    const used = new Set();
+
+    for (const [chainIndex, observationIndex] of pairs) {
+      active[chainIndex].points.push(
+        observations[observationIndex]
+      );
+      used.add(observationIndex);
+    }
+
+    observations.forEach((observation, index) => {
+      if (used.has(index)) return;
+
+      chains.push({
+        destination: observation.destination,
+        destinationCode: observation.destinationCode,
+        points: [observation]
+      });
+    });
+  });
+
+  // 用成功串連的相鄰站時間差更新各段估值。
+  const samples = model.segmentTimes.map(() => []);
+
+  for (const chain of chains) {
+    for (let i = 1; i < chain.points.length; i++) {
+      const a = chain.points[i - 1];
+      const b = chain.points[i];
+
+      if (
+        b.q === a.q + 1 &&
+        !a.retained &&
+        !b.retained
+      ) {
+        samples[a.q].push(b.time - a.time);
+      }
+    }
   }
+
+  samples.forEach((values, q) => {
+    if (!values.length) return;
+
+    values.sort((a, b) => a - b);
+
+    const median = values[Math.floor(values.length / 2)];
+
+    model.segmentTimes[q] =
+      model.segmentTimes[q] * 0.65 + median * 0.35;
+  });
+
+  return chains;
 }
 
-function createTrainTrack(model, arrival, now) {
-  const rect = svgNode("rect", {
-    x: model.x - GEOMETRY.trainWidth / 2,
-    y: 0,
-    width: GEOMETRY.trainWidth,
-    height: GEOMETRY.trainHeight,
-    rx: 3,
-    class: "estimated-train",
+function predictedAt(model, chain, q) {
+  const last = chain.points[chain.points.length - 1];
+  let result = last.time;
+
+  for (let index = last.q; index < q; index++) {
+    result +=
+      model.segmentTimes[index] || SETTINGS.fallbackTravel;
+  }
+
+  return result;
+}
+
+/* ==================================================
+   7. 跨更新保留車仔身份
+   ================================================== */
+
+function createTrack(model, chain, now) {
+  const group = svgNode("g", {
     visibility: "hidden"
   });
 
-  model.layer.appendChild(rect);
+  const title = svgNode("title");
+
+  const rect = svgNode("rect", {
+    x: -GEOMETRY.trainWidth / 2,
+    y: -GEOMETRY.trainHeight / 2,
+    width: GEOMETRY.trainWidth,
+    height: GEOMETRY.trainHeight,
+    rx: 3,
+    class: "estimated-train"
+  });
+
+  const windowNode = svgNode("rect", {
+    x: -3,
+    y: -7,
+    width: 6,
+    height: 7,
+    rx: 1.5,
+    class: "train-window"
+  });
+
+  group.append(title, rect, windowNode);
+  model.layer.appendChild(group);
 
   return {
+    group,
     rect,
-
-    // 動畫使用的到站時間
-    time: arrival.time,
-
-    // 最新配對到的 API 到站時間
-    apiTime: arrival.time,
-
-    destination: arrival.destination,
-    destinationCode: arrival.destinationCode,
-    platform: arrival.platform,
-
-    locked: arrival.time - now <= SETTINGS.arrivalLock,
-    inLatest: true
+    title,
+    destination: chain.destination,
+    destinationCode: chain.destinationCode,
+    points: new Map(chain.points.map(point => [point.q, point])),
+    lastMatched: now,
+    displayQ: null,
+    visible: false
   };
 }
 
-function sameTrainDetails(track, arrival) {
-  const sameDestination =
-    track.destinationCode === arrival.destinationCode;
+function trackMatchScore(track, chain) {
+  if (!sameDestination(track, chain)) return Infinity;
 
-  // 任一邊沒有月台資料時，不以月台阻止配對。
-  const samePlatform =
-    !track.platform ||
-    !arrival.platform ||
-    track.platform === arrival.platform;
+  let shared = 0;
+  let exactIds = 0;
+  let totalDifference = 0;
 
-  return sameDestination && samePlatform;
+  for (const point of chain.points) {
+    const previous = track.points.get(point.q);
+    if (!previous) continue;
+
+    const difference = Math.abs(previous.time - point.time);
+
+    if (difference > SETTINGS.sameStationTolerance) {
+      return Infinity;
+    }
+
+    shared++;
+    totalDifference += difference;
+
+    if (previous.observationId === point.observationId) {
+      exactIds++;
+    }
+  }
+
+  if (!shared) return Infinity;
+
+  // 穩定同站觀測身份優先，其次共同站數及 ETA 差。
+  return (
+    totalDifference / shared / SETTINGS.sameStationTolerance -
+    exactIds * 2 -
+    shared * 0.1
+  );
 }
 
-function syncTrainMarkers() {
+function rebuildModels() {
   const now = Date.now();
 
   for (const model of trainModels) {
-    ensureTrainMemory(model);
-
-    const state = states.get(model.key);
-
-    /*
-     * 只在這個基準站收到新資料時處理。
-     * 其他車站更新，或連線失敗，不應重複配對。
-     */
-    if (
-      state.receivedAt === null ||
-      state.receivedAt === model.processedReceivedAt
-    ) {
-      continue;
-    }
-
-    model.processedReceivedAt = state.receivedAt;
-
-    /*
-     * 到站後保留一段不顯示的記錄，
-     * 避免稍後 API 又回傳相近舊預報時，
-     * 立即重新產生一架相同車仔。
-     */
     model.tracks = model.tracks.filter(track => {
-      const expired =
-        now > track.time + SETTINGS.arrivalHold + 120000;
+      const keep =
+        now - track.lastMatched <= SETTINGS.memory;
 
-      if (expired) track.rect.remove();
-
-      return !expired;
+      if (!keep) track.group.remove();
+      return keep;
     });
 
-    for (const track of model.tracks) {
-      track.inLatest = false;
-
-      if (track.time - now <= SETTINGS.arrivalLock) {
-        track.locked = true;
-      }
-    }
-
-    const incoming = state.arrivals[model.direction];
-
-    /*
-     * 建立所有可能配對，時間差較小的優先。
-     * 每個舊車仔、每項新預報最多配一次。
-     */
+    const chains = buildChains(model, now);
     const candidates = [];
 
     model.tracks.forEach((track, trackIndex) => {
-      incoming.forEach((arrival, arrivalIndex) => {
-        if (!sameTrainDetails(track, arrival)) return;
+      chains.forEach((chain, chainIndex) => {
+        const score = trackMatchScore(track, chain);
 
-        const difference =
-          Math.abs(track.apiTime - arrival.time);
-
-        if (difference <= SETTINGS.matchTolerance) {
-          candidates.push({
-            trackIndex,
-            arrivalIndex,
-            difference
-          });
+        if (Number.isFinite(score)) {
+          candidates.push({ trackIndex, chainIndex, score });
         }
       });
     });
 
-    candidates.sort((a, b) => a.difference - b.difference);
+    candidates.sort((a, b) => a.score - b.score);
 
     const usedTracks = new Set();
-    const usedArrivals = new Set();
+    const usedChains = new Set();
 
     for (const candidate of candidates) {
-      const { trackIndex, arrivalIndex } = candidate;
+      const { trackIndex, chainIndex } = candidate;
 
       if (
         usedTracks.has(trackIndex) ||
-        usedArrivals.has(arrivalIndex)
+        usedChains.has(chainIndex)
       ) {
         continue;
       }
 
       usedTracks.add(trackIndex);
-      usedArrivals.add(arrivalIndex);
+      usedChains.add(chainIndex);
 
       const track = model.tracks[trackIndex];
-      const arrival = incoming[arrivalIndex];
+      const chain = chains[chainIndex];
 
-      track.inLatest = true;
-      track.apiTime = arrival.time;
-      track.destination = arrival.destination;
-      track.destinationCode = arrival.destinationCode;
-      track.platform = arrival.platform;
+      track.destination = chain.destination;
+      track.lastMatched = now;
 
-      /*
-       * 還未進入最後 45 秒：
-       * 可以跟最新 ETA 修正位置。
-       *
-       * 已鎖定：
-       * 不再改動畫時間，讓它完整埋站。
-       *
-       * 已經完成的記錄也不重新啟動。
-       */
-      if (
-        !track.locked &&
-        now <= track.time + SETTINGS.arrivalHold
-      ) {
-        track.time = arrival.time;
+      for (const point of chain.points) {
+        // 最新 ETA 可以修正舊 ETA，沒有最後 45 秒鎖定。
+        track.points.set(point.q, point);
       }
 
-      if (track.time - now <= SETTINGS.arrivalLock) {
-        track.locked = true;
+      for (const [q, point] of track.points) {
+        if (now - point.lastSeen > SETTINGS.memory) {
+          track.points.delete(q);
+        }
       }
     }
 
-    incoming.forEach((arrival, index) => {
-      if (usedArrivals.has(index)) return;
-
-      // 已經過了到站停留時間的舊預報，不新增。
-      if (arrival.time + SETTINGS.arrivalHold < now) return;
-
-      model.tracks.push(
-        createTrainTrack(model, arrival, now)
-      );
+    chains.forEach((chain, index) => {
+      if (!usedChains.has(index)) {
+        model.tracks.push(createTrack(model, chain, now));
+      }
     });
-
-    /*
-     * 沒有配對到新預報的舊車仔，刻意不刪除。
-     * 它會照之前的時間走到站，再停留 8 秒。
-     * 但來源失效時仍會隱藏。
-     */
-    model.tracks.sort((a, b) => a.time - b.time);
   }
+
+  render();
 }
 
-function renderTrains(now) {
+/* ==================================================
+   8. 逐段位置推算
+   ================================================== */
+
+function usablePoints(model, track, now) {
+  return [...track.points.values()]
+    .filter(point => {
+      const state = states.get(point.key);
+
+      return (
+        validState(state, now) &&
+        now - point.lastSeen <= SETTINGS.memory
+      );
+    })
+    .sort((a, b) => a.q - b.q);
+}
+
+function estimatePosition(model, track, now) {
+  if (
+    offline ||
+    now - track.lastMatched > SETTINGS.memory
+  ) {
+    return null;
+  }
+
+  const points = usablePoints(model, track, now);
+  if (!points.length) return null;
+
+  /*
+   * 新 ETA 可能造成舊歷史與新預報不一致。
+   * 只採用按行車方向時間遞增的證據，
+   * 不用矛盾的時間做負車程插值。
+   */
+  const ordered = [];
+
+  for (const point of points) {
+    while (
+      ordered.length &&
+      ordered[ordered.length - 1].time >= point.time
+    ) {
+      ordered.pop();
+    }
+
+    ordered.push(point);
+  }
+
+  let past = null;
+  let next = null;
+
+  for (const point of ordered) {
+    if (point.time <= now) {
+      past = point;
+    } else {
+      next = point;
+      break;
+    }
+  }
+
+  const pointOld = point => (
+    point.retained ||
+    now - point.lastSeen > SETTINGS.refresh + 10000
+  );
+
+  // 預計到站後，在站中心停留 8 秒。
+  if (
+    past &&
+    now <= past.time + SETTINGS.arrivalHold
+  ) {
+    return {
+      q: past.q,
+      atStation: true,
+      uncertain: pointOld(past),
+      note: pointOld(past)
+        ? "舊證據推算到站停留"
+        : "按預報到站停留"
+    };
+  }
+
+  // 沒有下一站證據：完成停留後不自行無限開走。
+  if (!next) return null;
+
+  if (past) {
+    const gap = next.q - past.q;
+
+    if (gap > SETTINGS.maxLinkGap) return null;
+
+    const departure = past.time + SETTINGS.arrivalHold;
+    const duration = next.time - departure;
+
+    if (duration <= 0) return null;
+
+    const progress = clamp(
+      (now - departure) / duration,
+      0,
+      1
+    );
+
+    return {
+      q: past.q + gap * progress,
+      atStation: false,
+      uncertain:
+        gap !== 1 ||
+        pointOld(past) ||
+        pointOld(next),
+      note: gap === 1
+        ? "相鄰兩站預報插值"
+        : "缺一站，跨段估算"
+    };
+  }
+
+  /*
+   * 尚未保留到上一站的到站證據：
+   * 只估下一站前面一段，絕不從遠端站倒推全線。
+   */
+  let segmentDuration;
+
+  if (next.q > 0) {
+    segmentDuration = model.segmentTimes[next.q - 1];
+  } else {
+    segmentDuration = SETTINGS.fallbackTravel;
+  }
+
+  segmentDuration = clamp(
+    segmentDuration || SETTINGS.fallbackTravel,
+    SETTINGS.minSegment,
+    SETTINGS.maxSegment
+  );
+
+  const runDuration = Math.max(
+    10000,
+    segmentDuration - SETTINGS.arrivalHold
+  );
+
+  const remaining = next.time - now;
+
+  // 未進入下一站前的一段，不畫在錯誤路段。
+  if (remaining > runDuration) return null;
+
+  const q = next.q - remaining / runDuration;
+
+  // 容許車仔從圖邊少許位置駛入第一站。
+  if (q < -0.4) return null;
+
+  return {
+    q,
+    atStation: false,
+    uncertain: true,
+    note: "單站 ETA＋該段估值；非雙站定位"
+  };
+}
+
+function renderTrains(now, frameDelta = 16) {
   for (const model of trainModels) {
-    ensureTrainMemory(model);
-
-    const state = states.get(model.key);
-
-    const valid =
-      state.receivedAt !== null &&
-      staleReasons(state, now).length === 0;
-
-    const maxRemaining =
-      model.segmentCount * SETTINGS.travelTime;
+    const lastQ = model.stops.length - 1;
 
     for (const track of model.tracks) {
-      const remaining = track.time - now;
-
-      if (remaining <= SETTINGS.arrivalLock) {
-        track.locked = true;
-      }
+      const position = estimatePosition(model, track, now);
 
       if (
-        !valid ||
-        remaining > maxRemaining ||
-        remaining < -SETTINGS.arrivalHold
+        !position ||
+        position.q < -0.4 ||
+        position.q > lastQ
       ) {
-        track.rect.setAttribute("visibility", "hidden");
+        track.group.setAttribute("visibility", "hidden");
+        track.visible = false;
+        track.displayQ = null;
         continue;
       }
 
-      /*
-       * 到零之後把剩餘時間固定為零，
-       * 車仔就會停在基準站中心，不會越過站。
-       */
-      const clampedRemaining = Math.max(0, remaining);
+      if (
+        track.displayQ === null ||
+        position.atStation
+      ) {
+        // 到站時準確停在站中心。
+        track.displayQ = position.q;
+      } else {
+        const alpha =
+          1 - Math.exp(-frameDelta / SETTINGS.smoothing);
 
-      const segmentsAway =
-        clampedRemaining / SETTINGS.travelTime;
+        track.displayQ +=
+          (position.q - track.displayQ) * alpha;
+      }
 
-      const positionIndex =
-        model.anchorIndex - model.step * segmentsAway;
+      const physicalIndex = model.forward
+        ? track.displayQ
+        : lastQ - track.displayQ;
 
-      const centreY = stationY(positionIndex);
-
-      track.rect.setAttribute(
-        "y",
-        centreY - GEOMETRY.trainHeight / 2
+      track.group.setAttribute(
+        "transform",
+        `translate(${model.x} ${stationY(physicalIndex)})`
       );
 
-      track.rect.setAttribute("visibility", "visible");
+      track.rect.classList.toggle(
+        "is-uncertain",
+        position.uncertain
+      );
+
+      setText(
+        track.title,
+        `往${track.destination} · ${position.note} · 推算位置，非實時定位`
+      );
+
+      track.group.setAttribute("visibility", "visible");
+      track.visible = true;
     }
   }
 }
 
-/*
- * 基準站倒數跟車仔動畫使用同一個時間，
- * 讓你睇到 0:03 → 0:02 → 0:01 → 0:00。
- *
- * 其他沿途車站仍然使用各自 API 預報。
- */
-function getCellArrivals(cell, state, now, stale) {
-  if (stale) {
-    return state.arrivals[cell.side.direction];
-  }
-
-  const model = trainModels.find(item =>
-    item.key === cell.key &&
-    item.direction === cell.side.direction
-  );
-
-  if (model) {
-    ensureTrainMemory(model);
-
-    return model.tracks
-      .filter(track =>
-        track.time >= now - SETTINGS.arrivalHold
-      )
-      .sort((a, b) => a.time - b.time)
-      .map(track => ({
-        time: track.time,
-        destination: track.destination,
-        platform: track.platform,
-
-        // 舊預報補完，或動畫時間已不同於 API。
-        animationOnly:
-          !track.inLatest ||
-          track.time !== track.apiTime
-      }));
-  }
-
-  return state.arrivals[cell.side.direction].filter(
-    train => train.time >= now - SETTINGS.grace
-  );
-}
-
-function animate() {
+function animate(timestamp) {
   animationId = null;
-
   if (document.hidden) return;
 
-  renderTrains(Date.now());
+  const delta = lastFrameAt === null
+    ? 16
+    : clamp(timestamp - lastFrameAt, 1, 100);
+
+  lastFrameAt = timestamp;
+
+  renderTrains(Date.now(), delta);
   animationId = requestAnimationFrame(animate);
 }
 
 function startAnimation() {
   if (!document.hidden && animationId === null) {
+    lastFrameAt = null;
     animationId = requestAnimationFrame(animate);
   }
 }
@@ -1134,9 +1538,12 @@ function stopAnimation() {
     cancelAnimationFrame(animationId);
     animationId = null;
   }
+
+  lastFrameAt = null;
 }
+
 /* ==================================================
-   6. 更新到站倒數及狀態文字
+   9. 倒數及狀態
    ================================================== */
 
 function render() {
@@ -1147,9 +1554,12 @@ function render() {
     const reasons = staleReasons(state, now);
     const stale = reasons.length > 0;
 
-const arrivals = getCellArrivals(
-      cell, state, now, stale
-    );
+    const arrivals = stale
+      ? state.arrivals[cell.side.direction]
+      : state.arrivals[cell.side.direction].filter(item =>
+          item.time >= now - SETTINGS.arrivalHold &&
+          now - item.lastSeen <= SETTINGS.memory
+        );
 
     const first = arrivals[0];
 
@@ -1167,37 +1577,43 @@ const arrivals = getCellArrivals(
       first ? `往${first.destination}` : ""
     );
 
-    
-    const followingText = arrivals.length > 1
-      ? "其後 " + arrivals.slice(1, 3)
-          .map(train => countdown(train.time, now))
-          .join(" · ")
-      : "";
+    let following = "";
 
-    const animationHint = first?.animationOnly
-      ? "動畫補完"
-      : "";
+    if (stale) {
+      following = "預報暫停";
+    } else if (!first) {
+      following = state.receivedAt === null
+        ? "等候預報"
+        : "暫無預報";
+    } else if (first.retained) {
+      following = first.time <= now
+        ? "舊預報補完 · 到站"
+        : "舊預報補完";
+    } else if (first.time <= now) {
+      following = "按預報到站";
+    } else if (arrivals.length > 1) {
+      following = "其後 " +
+        arrivals.slice(1, 3)
+          .map(item => countdown(item.time, now))
+          .join(" · ");
+    }
 
-    setText(
-      cell.following,
-      stale
-        ? "預報暫停"
-        : first && first.time <= now
-          ? [animationHint, "到站停留"]
-              .filter(Boolean).join(" · ")
-          : first
-            ? [animationHint, followingText]
-                .filter(Boolean).join(" · ")
-            : state.receivedAt === null
-              ? "等候預報"
-              : "暫無預報"
-    );
+    setText(cell.following, following);
 
     cell.group.classList.toggle("is-old", stale);
 
     cell.group.classList.toggle(
+      "is-retained",
+      Boolean(first?.retained && !stale)
+    );
+
+    cell.group.classList.toggle(
       "is-soon",
-      Boolean(first && !stale && first.time - now <= 120000)
+      Boolean(
+        first &&
+        !stale &&
+        first.time - now <= 120000
+      )
     );
 
     setText(cell.title, [
@@ -1207,6 +1623,7 @@ const arrivals = getCellArrivals(
         ? `預計到站 ${clockFormat.format(first.time)}`
         : "暫無預報",
       first?.platform ? `${first.platform}月台` : "",
+      first?.retained ? "舊預報視覺補完，非最新 ETA" : "",
       state.warning,
       ...reasons
     ].filter(Boolean).join(" · "));
@@ -1221,6 +1638,10 @@ const arrivals = getCellArrivals(
       state => state.receivedAt !== null
     );
 
+    const usable = lineStates.filter(
+      state => validState(state, now)
+    );
+
     const issues = lineStates.filter(state =>
       staleReasons(state, now).length || state.warning
     );
@@ -1233,24 +1654,27 @@ const arrivals = getCellArrivals(
       ? Math.max(...received.map(state => state.receivedAt))
       : null;
 
-    const unavailableModels = view.models.filter(model => {
-      const state = states.get(model.key);
+    let visibleCount = 0;
+    let uncertainCount = 0;
 
-      return state.receivedAt === null ||
-        staleReasons(state, now).length > 0;
-    }).length;
+    for (const model of view.models) {
+      for (const track of model.tracks) {
+        const position = estimatePosition(model, track, now);
+        if (!position) continue;
+
+        visibleCount++;
+        if (position.uncertain) uncertainCount++;
+      }
+    }
 
     setText(view.status, [
       latest !== null
         ? `最近取得 ${clockFormat.format(latest)}`
         : "等候預報",
-      received.length < lineStates.length
-        ? `${received.length}/${lineStates.length} 站已取得資料`
-        : "",
+      `${usable.length}/${lineStates.length} 站資料有效`,
+      `推算 ${visibleCount} 架`,
+      uncertainCount ? `${uncertainCount} 架屬後備／舊證據估算` : "",
       issues.length ? `${issues.length} 個站有提示` : "",
-      unavailableModels
-        ? `${unavailableModels} 個方向暫無有效定位模型`
-        : "",
       ...warnings
     ].filter(Boolean).join(" · "));
   }
@@ -1260,20 +1684,25 @@ const arrivals = getCellArrivals(
     offline
       ? "離線 · 倒數暫停，推算車仔隱藏"
       : refreshing
-        ? "更新兩條路綫預報中…"
+        ? "更新各站預報中…車仔於本輪完成後重新配對"
         : document.hidden
           ? "背景暫停更新"
           : `下一輪更新：${Math.max(
-              0, Math.ceil((nextRefreshAt - now) / 1000)
+              0,
+              Math.ceil((nextRefreshAt - now) / 1000)
             )} 秒後`
   );
 
   refreshButton.disabled = refreshing || offline;
-  renderTrains(now);
+
+  // 動畫啟動後由 requestAnimationFrame 負責位置。
+  if (animationId === null) {
+    renderTrains(now);
+  }
 }
 
 /* ==================================================
-   7. 自動及手動更新
+   10. 更新流程
    ================================================== */
 
 async function refresh() {
@@ -1282,14 +1711,14 @@ async function refresh() {
   refreshing = true;
   render();
 
-  // 基準站優先，令車仔可以較早出現。
-  const jobs = LINES.flatMap(line => {
-    const first = line.stops[0][0];
-    const last = line.stops[line.stops.length - 1][0];
-    const middle = line.stops.slice(1, -1).map(([code]) => code);
-
-    return [first, last, ...middle].map(code => ({ line, code }));
-  });
+  /*
+   * 各站都讀，不再把兩端站當唯一基準。
+   * 完成整輪後才重建車仔，減少半輪新、半輪舊
+   * 造成的反覆拆鏈及重複生成。
+   */
+  const jobs = LINES.flatMap(line =>
+    line.stops.map(([code]) => ({ line, code }))
+  );
 
   let index = 0;
 
@@ -1311,9 +1740,9 @@ async function refresh() {
     );
   } finally {
     refreshing = false;
-
-    // 每輪完成後，等 15 秒再開始下一輪。
     nextRefreshAt = Date.now() + SETTINGS.refresh;
+
+    rebuildModels();
     render();
   }
 }
@@ -1325,6 +1754,7 @@ refreshButton.addEventListener("click", () => {
 window.addEventListener("offline", () => {
   offline = true;
   render();
+  renderTrains(Date.now());
 });
 
 window.addEventListener("online", () => {
@@ -1352,17 +1782,18 @@ window.addEventListener("pageshow", event => {
 
   offline = navigator.onLine === false;
   nextRefreshAt = Date.now();
+
   startAnimation();
   render();
   void refresh();
 });
 
 /* ==================================================
-   8. 啟動
+   11. 啟動
    ================================================== */
 
 LINES.forEach(buildBoard);
-syncTrainMarkers();
+
 render();
 startAnimation();
 void refresh();
@@ -1372,7 +1803,11 @@ setInterval(() => {
 
   render();
 
-  if (!offline && !refreshing && Date.now() >= nextRefreshAt) {
+  if (
+    !offline &&
+    !refreshing &&
+    Date.now() >= nextRefreshAt
+  ) {
     void refresh();
   }
 }, 1000);
