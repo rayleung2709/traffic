@@ -5,7 +5,7 @@
 <meta name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>Dr Ray's Commute ETA</title>
+<title>Dr Ray's Traffic ETA</title>
 
 <style>
 :root {
@@ -20,6 +20,7 @@
   --warning: #ffbd59;
   --soon: #ff9188;
   --width: 760px;
+
   font-family:
     -apple-system, BlinkMacSystemFont,
     "PingFang HK", "Noto Sans HK", sans-serif;
@@ -36,13 +37,12 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
-button, select, input { font: inherit; }
+button, select { font: inherit; }
 button { cursor: pointer; }
 button, summary { -webkit-tap-highlight-color: transparent; }
 
 button:focus-visible,
 select:focus-visible,
-input:focus-visible,
 summary:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--blue);
@@ -55,7 +55,6 @@ button:disabled, select:disabled {
 }
 
 a { color: #a8ccff; }
-input { min-width: 0; }
 
 .sr-only {
   position: absolute;
@@ -231,24 +230,12 @@ main {
   font-size: 12px;
 }
 
-.module,
-.settings,
-.recorder,
-.live-eta,
-.data-tools {
+.module {
   overflow: hidden;
-  margin-top: 10px;
+  margin-top: 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--panel);
-}
-
-details > summary {
-  min-height: 48px;
-  padding: 12px;
-  color: var(--muted);
-  font-size: 13px;
-  cursor: pointer;
+  background: #111;
 }
 
 .module > summary {
@@ -256,9 +243,14 @@ details > summary {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-height: 48px;
+  padding: 12px 14px;
   background: #151515;
+  color: #fff;
+  font-size: 13px;
   font-weight: 700;
   list-style: none;
+  cursor: pointer;
 }
 
 .module > summary::-webkit-details-marker { display: none; }
@@ -289,138 +281,160 @@ details > summary {
 .news-body p + p { border-top: 1px solid var(--border); }
 
 .small-button {
+  flex-shrink: 0;
   min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid #454f5c;
-  border-radius: 9px;
-  background: #242c37;
+  padding: 7px 11px;
+  border: 1px solid #454545;
+  border-radius: 999px;
+  background: #252525;
   color: #fff;
   font-size: 12px;
 }
 
-.primary-button {
-  border-color: #287ed1;
-  background: #096bc9;
+.rail-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.danger-button {
-  border-color: #78413e;
-  color: #ffc2bd;
+.rail-dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-radius: 50%;
+  background: var(--board-color, #36b77a);
 }
 
-.clinic { padding-top: 18px; }
+.rail-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.rail-status {
+  margin: 0;
+  color: var(--subtle);
+  font-size: 11px;
+}
+
+.rail-header {
+  padding: 16px 10px;
+  border-top: 1px solid #303030;
+  background: #151515;
+  text-align: center;
+}
+
+.rail-pill {
+  display: inline-block;
+  padding: 4px 18px;
+  border-radius: 999px;
+  background: var(--rail);
+  color: #fff;
+  font-size: 21px;
+  font-weight: 900;
+}
+
+.rail-subtitle {
+  margin-top: 5px;
+  color: #aaa;
+  font-size: 12px;
+}
+
+.rail-directions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 10px;
+  border-top: 1px solid #303030;
+  background: #1c1c1c;
+  color: #e6ece8;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.rail-directions small {
+  display: block;
+  margin-top: 3px;
+  color: #aaa;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.rail-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #1d1d1d;
+}
+
+.rail-track { stroke: var(--rail); stroke-width: 7; }
+.rail-station { fill: #fff; stroke: var(--rail); stroke-width: 6; }
+
+.rail-name {
+  fill: #f5f5f5;
+  font-size: 15px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.rail-link { stroke: #607167; stroke-width: 1.5; }
+
+.rail-bubble {
+  fill: #030504;
+  stroke: #607167;
+  stroke-width: 1.4;
+}
+
+.rail-countdown {
+  fill: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-destination, .rail-following {
+  fill: #c0c8c3;
+  font-size: 9px;
+  text-anchor: middle;
+}
+
+.is-soon .rail-countdown { fill: #c4ffdf; }
+.is-old .rail-countdown { fill: #ffca82; font-size: 12px; }
+
+.rail-transfer {
+  padding: 14px 12px;
+  border-block: 1px solid #5b4930;
+  background: #292116;
+  color: #ffe0a6;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.rail-transfer small {
+  display: block;
+  margin-top: 4px;
+  color: #d0baa0;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.clinic { padding-top: 16px; }
 
 .clinic:not([hidden]) ~ .clinic:not([hidden]) {
-  margin-top: 18px;
+  margin-top: 16px;
   border-top: 1px solid var(--border);
 }
 
 .clinic-title { margin: 0 0 9px; font-size: 20px; }
 .route-switch { margin-bottom: 8px; }
-
-.planner {
-  margin-top: 12px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--panel);
-}
-
-.field-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.field input,
-.field select,
-.picker select {
-  width: 100%;
-  min-height: 44px;
-  padding: 9px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #1b212a;
-  color: var(--text);
-}
-
-.journey-summary {
-  padding: 16px;
-  border: 1px solid #294d70;
-  border-radius: 12px;
-  background: #101e2c;
-}
-
-.eyebrow {
-  margin: 0 0 5px;
-  color: #b4d5ff;
-  font-size: 12px;
-}
-
-.journey-total {
-  margin: 0;
-  font-size: clamp(26px, 6vw, 36px);
-  font-weight: 850;
-  letter-spacing: -.8px;
-}
-
-.journey-schedule {
-  margin: 7px 0;
-  color: #fff;
-  font-size: 17px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.note, .feedback {
-  margin: 8px 0 0;
-  color: var(--subtle);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.feedback { color: var(--warning); }
-.details-body { padding: 0 12px 12px; }
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.record-step {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.record-list {
-  margin: 12px 0 0;
-  padding-left: 20px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.record-list li + li { margin-top: 10px; }
-.record-delete { margin-left: 8px; }
-
-.legs {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 10px 10px;
-}
+.legs { display: flex; flex-direction: column; gap: 8px; }
 
 .stage-block {
   overflow: hidden;
@@ -453,7 +467,10 @@ details > summary {
 
 .eta-card + .eta-card { border-top: 1px solid var(--border); }
 
-.card-line { margin: 0; font-size: 15px; }
+.card-line {
+  margin: 0;
+  font-size: 15px;
+}
 
 .card-line::before {
   content: "";
@@ -530,6 +547,7 @@ details > summary {
 }
 
 .has-warning .status { color: var(--warning); }
+
 .picker { grid-column: 1 / -1; }
 
 .picker label {
@@ -539,15 +557,20 @@ details > summary {
   font-size: 11px;
 }
 
-.vehicle-reference {
-  margin: 8px 2px 0;
-  color: var(--subtle);
-  font-size: 11px;
+.picker select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #1b212a;
+  color: #fff;
+  font-size: 12px;
 }
 
-.footer-note {
-  margin-top: 18px;
-  color: var(--subtle);
+.journey-time {
+  margin: 7px 2px 0;
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -556,9 +579,7 @@ details > summary {
   main { padding-inline: 12px; }
   h1 { font-size: 15px; }
   .clock-group, .sun-group { width: 100%; }
-  .eta-card, .field-grid { grid-template-columns: minmax(0, 1fr); }
-  .record-step { grid-template-columns: minmax(0, 1fr); }
-  .record-step .small-button { justify-self: start; }
+  .eta-card { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
 </head>
@@ -567,7 +588,7 @@ details > summary {
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand-row">
-      <h1>Dr Ray's Commute ETA</h1>
+      <h1>Dr Ray's Traffic ETA</h1>
       <div class="refresh-info">
         <span id="nextRefresh">準備更新</span>
         <button id="refreshButton" type="button"
@@ -622,33 +643,10 @@ details > summary {
 
 <main>
   <p id="networkNotice" class="notice" hidden>
-    離線 · 到站倒數暫停；已儲存的全程參考仍可使用。
+    離線 · 到站倒數暫停
   </p>
+
   <p id="fatalError" class="notice" role="alert" hidden></p>
-
-  <section class="planner" aria-label="出發及到達時間設定">
-    <div class="field-grid">
-      <label class="field">
-        <span>計算方式</span>
-        <select id="planMode">
-          <option value="now">而家出發</option>
-          <option value="depart">指定出發時間</option>
-          <option value="arrive">指定到達時間</option>
-        </select>
-      </label>
-
-      <label class="field" id="planTimeField" hidden>
-        <span id="planTimeLabel">香港時間</span>
-        <input id="planTime" type="datetime-local" step="60">
-      </label>
-    </div>
-
-    <p class="note">
-      到達／出發時間按你設定的門到門全程參考計算，
-      唔係實時班次銜接預測。下方 ETA 永遠顯示目前預報，
-      唔會再加落全程。
-    </p>
-  </section>
 
   <details class="module" id="liveTraffic">
     <summary>
@@ -657,29 +655,8 @@ details > summary {
     <div id="trafficBody" class="news-body"></div>
   </details>
 
+  <div id="railBoards"></div>
   <div id="clinics"></div>
-
-  <details class="data-tools">
-    <summary>本機資料及備份</summary>
-    <div class="details-body">
-      <p class="note">
-        全程設定及通勤紀錄只存喺目前瀏覽器。
-        清除瀏覽器資料或轉裝置後未必保留，建議定期匯出。
-        匯出檔案包含通勤日期及時間，請自行妥善保管。
-      </p>
-      <div class="actions">
-        <button id="exportButton" type="button" class="small-button">
-          匯出設定及紀錄 JSON
-        </button>
-      </div>
-      <p id="exportStatus" class="feedback" role="status"></p>
-    </div>
-  </details>
-
-  <p class="footer-note">
-    班次、車程及到達時間只供參考。請留意列車終點站、現場指示、
-    轉車安排及服務變動；預報唔保證你趕得切上車。
-  </p>
 
   <noscript>
     <p class="notice">請啟用 JavaScript。</p>
@@ -690,7 +667,7 @@ details > summary {
 "use strict";
 
 /* =========================================================
-   1. 共用工具
+   1. 共用設定及工具
    ========================================================= */
 
 const S = {
@@ -735,19 +712,18 @@ function readStore(key, fallback = "") {
   }
 }
 
-function writeStore(key, value) {
+function saveStore(key, value) {
   try {
     localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
+  } catch {}
 }
 
 function readObject(key) {
   try {
     const value = JSON.parse(readStore(key, "{}"));
-    return value && typeof value === "object" &&
+
+    return value &&
+      typeof value === "object" &&
       !Array.isArray(value) ? value : {};
   } catch {
     return {};
@@ -756,6 +732,7 @@ function readObject(key) {
 
 function timestamp(value) {
   if (typeof value !== "string") return null;
+
   let result = value.trim();
   if (!result || result === "-") return null;
 
@@ -772,6 +749,7 @@ function firstTime(...values) {
     const result = timestamp(value);
     if (result !== null) return result;
   }
+
   return null;
 }
 
@@ -782,6 +760,7 @@ function latestTime(values) {
 
 function duration(time, now) {
   const seconds = Math.max(0, Math.ceil((time - now) / 1000));
+
   return seconds === 0
     ? "到站"
     : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -793,73 +772,42 @@ function errorText(error) {
 
 const hkClockFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Hong_Kong",
-  hour: "2-digit", minute: "2-digit", second: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
   hourCycle: "h23"
 });
 
 const hkMinuteFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Hong_Kong",
-  hour: "2-digit", minute: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
   hourCycle: "h23"
 });
 
 const hkDateFormat = new Intl.DateTimeFormat("zh-HK", {
   timeZone: "Asia/Hong_Kong",
-  year: "numeric", month: "numeric", day: "numeric",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
   weekday: "short"
 });
 
 const hkKeyFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Hong_Kong",
-  year: "numeric", month: "2-digit", day: "2-digit"
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit"
 });
 
 function dateKey(date = new Date()) {
   const parts = {};
+
   for (const part of hkKeyFormat.formatToParts(date)) {
     parts[part.type] = part.value;
   }
+
   return `${parts.year}-${parts.month}-${parts.day}`;
-}
-
-function hkInputValue(time = Date.now()) {
-  return `${dateKey(new Date(time))}T${hkMinuteFormat.format(time)}`;
-}
-
-function parseHKInput(value) {
-  if (
-    typeof value !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)
-  ) return null;
-
-  const result = Date.parse(`${value}:00+08:00`);
-  if (!Number.isFinite(result)) return null;
-
-  // 拒絕例如不存在的日期被 Date 自動滾動至下個月。
-  return hkInputValue(result) === value ? result : null;
-}
-
-function minuteLabel(value) {
-  return Number(value.toFixed(1)).toString();
-}
-
-function rangeLabel(min, max) {
-  return min === max
-    ? minuteLabel(min)
-    : `${minuteLabel(min)}–${minuteLabel(max)}`;
-}
-
-function clockLabel(time, anchor) {
-  const value = hkMinuteFormat.format(time);
-  return dateKey(new Date(time)) === dateKey(new Date(anchor))
-    ? value
-    : `${dateKey(new Date(time))} ${value}`;
-}
-
-function clockRange(first, last, anchor) {
-  const a = clockLabel(first, anchor);
-  const b = clockLabel(last, anchor);
-  return a === b ? a : `${a}–${b}`;
 }
 
 /* =========================================================
@@ -869,6 +817,7 @@ function clockRange(first, last, anchor) {
 const cache = new Map();
 const pending = new Map();
 const queue = [];
+
 let running = 0;
 
 function pump() {
@@ -910,9 +859,18 @@ async function fetchJSON(url) {
 
     return await response.json();
   } catch (error) {
-    if (error?.name === "AbortError") throw new Error("連線逾時");
-    if (error instanceof SyntaxError) throw new Error("回應格式錯誤");
-    if (error instanceof TypeError) throw new Error("未能連線／來源限制");
+    if (error?.name === "AbortError") {
+      throw new Error("連線逾時");
+    }
+
+    if (error instanceof SyntaxError) {
+      throw new Error("回應格式錯誤");
+    }
+
+    if (error instanceof TypeError) {
+      throw new Error("未能連線");
+    }
+
     throw error;
   } finally {
     clearTimeout(timer);
@@ -923,17 +881,23 @@ function getJSON(url, ttl = S.etaCache, force = false) {
   if (pending.has(url)) return pending.get(url);
 
   const saved = cache.get(url);
+
   if (!force && saved && Date.now() < saved.expiresAt) {
     return Promise.resolve(saved.packet);
   }
 
   const promise = schedule(() => fetchJSON(url))
     .then(data => {
-      const packet = { data, receivedAt: Date.now() };
+      const packet = {
+        data,
+        receivedAt: Date.now()
+      };
+
       cache.set(url, {
         packet,
         expiresAt: packet.receivedAt + ttl
       });
+
       return packet;
     })
     .finally(() => pending.delete(url));
@@ -944,7 +908,6 @@ function getJSON(url, ttl = S.etaCache, force = false) {
 
 /* =========================================================
    3. 路線設定
-   route.minutes 只保留原有手動車程，唔作全程計算
    ========================================================= */
 
 const LINES = {
@@ -957,17 +920,56 @@ const LINES = {
 };
 
 const STATIONS = {
-  DIH: "鑽石山", HEO: "恒安", HUH: "紅磡", ADM: "金鐘",
-  MOK: "旺角", CAB: "銅鑼灣", YAT: "油塘", NOP: "北角",
-  QUB: "鰂魚涌"
+  DIH: "鑽石山",
+  HEO: "恒安",
+  HUH: "紅磡",
+  ADM: "金鐘",
+  MOK: "旺角",
+  CAB: "銅鑼灣",
+  YAT: "油塘",
+  NOP: "北角",
+  QUB: "鰂魚涌",
+  WTS: "黃大仙",
+  LOF: "樂富",
+  KOT: "九龍塘",
+  SKM: "石硤尾",
+  PRE: "太子",
+  KAT: "啟德",
+  SUW: "宋皇臺",
+  TKW: "土瓜灣",
+  HOM: "何文田",
+  EXC: "會展",
+  CHH: "彩虹",
+  KOB: "九龍灣",
+  NTK: "牛頭角",
+  KWT: "觀塘",
+  LAT: "藍田",
+  WAC: "灣仔",
+  TIH: "天后",
+  FOH: "炮台山"
 };
 
 const DEST = {
-  WHA: "黃埔", TIK: "調景嶺", TUM: "屯門", WKS: "烏溪沙",
-  KET: "堅尼地城", CHW: "柴灣", NOP: "北角", POA: "寶琳",
-  LHP: "康城", HOM: "何文田", TSW: "荃灣", CEN: "中環",
-  ADM: "金鐘", LOW: "羅湖", LMC: "落馬洲", MKK: "旺角東",
-  SHT: "沙田", TAP: "大埔墟", FOT: "火炭", SHS: "上水"
+  WHA: "黃埔",
+  TIK: "調景嶺",
+  TUM: "屯門",
+  WKS: "烏溪沙",
+  KET: "堅尼地城",
+  CHW: "柴灣",
+  NOP: "北角",
+  POA: "寶琳",
+  LHP: "康城",
+  HOM: "何文田",
+  TSW: "荃灣",
+  CEN: "中環",
+  ADM: "金鐘",
+  LOW: "羅湖",
+  LMC: "落馬洲",
+  MKK: "旺角東",
+  SHT: "沙田",
+  TAP: "大埔墟",
+  FOT: "火炭",
+  SHS: "上水"
 };
 
 const DIR = {
@@ -986,7 +988,11 @@ function m(line, station, direction) {
 
   if (!LEGS.has(id)) {
     LEGS.set(id, {
-      id, type: "mtr", line, station, direction,
+      id,
+      type: "mtr",
+      line,
+      station,
+      direction,
       title: `${STATIONS[station]}站`,
       transferName: STATIONS[station],
       directionLabel: `往 ${DIR[line][direction]}`
@@ -1000,10 +1006,15 @@ function bus(route, bound) {
   const id = `ctb-${route}-${bound}`;
 
   LEGS.set(id, {
-    id, type: "ctb", route, bound,
+    id,
+    type: "ctb",
+    route,
+    bound,
     fixedStop: bound === "O" ? "001136" : null,
     stopTerms: ["寶雲道", "港安醫院"],
-    title: bound === "O" ? "金鐘花園，金鐘道" : "寶雲道，司徒拔道",
+    title: bound === "O"
+      ? "金鐘花園，金鐘道"
+      : "寶雲道，司徒拔道",
     transferName: bound === "O" ? "金鐘" : "港安醫院",
     directionLabel: bound === "O"
       ? `往 ${route === "6" ? "赤柱" : "山頂"}`
@@ -1020,50 +1031,76 @@ const B15I = bus("15", "I");
 
 function minibus(id, title, stopMatch, directionLabel, transferName) {
   LEGS.set(id, {
-    id, type: "gmb", region: "HKI", route: "26",
-    title, stopMatch, directionLabel, transferName
+    id,
+    type: "gmb",
+    region: "HKI",
+    route: "26",
+    title,
+    stopMatch,
+    directionLabel,
+    transferName
   });
+
   return id;
 }
 
 const GOUT = minibus(
-  "gmb26-out", "鳳鳴大廈外", "鳳鳴大廈", "往司徒拔道", "銅鑼灣"
+  "gmb26-out",
+  "鳳鳴大廈外",
+  "鳳鳴大廈",
+  "往司徒拔道",
+  "銅鑼灣"
 );
 
 const GBACK = minibus(
-  "gmb26-back", "港安醫院", "港安醫院", "往銅鑼灣", "港安醫院"
+  "gmb26-back",
+  "港安醫院",
+  "港安醫院",
+  "往銅鑼灣",
+  "港安醫院"
 );
 
 function path(name, stages, minutes) {
   return {
-    name, minutes,
+    name,
+    minutes,
     stages: stages.map(value => Array.isArray(value) ? value : [value])
   };
 }
 
 const CLINICS = [
   {
-    id: "hengon", name: "恒安", end: "恒安",
+    id: "hengon",
+    name: "恒安",
+    end: "恒安",
     out: [
-      path("屯馬綫直達", [m("TML", "DIH", "DOWN")], [21])
+      path("屯馬綫直達", [
+        m("TML", "DIH", "DOWN")
+      ], [21])
     ],
     back: [
-      path("屯馬綫直達", [m("TML", "HEO", "UP")], [21])
+      path("屯馬綫直達", [
+        m("TML", "HEO", "UP")
+      ], [21])
     ]
   },
   {
-    id: "causeway", name: "銅鑼灣", end: "銅鑼灣",
+    id: "causeway",
+    name: "銅鑼灣",
+    end: "銅鑼灣",
     out: [
       path("經紅磡、金鐘", [
         m("TML", "DIH", "UP"),
         m("EAL", "HUH", "DOWN"),
         m("ISL", "ADM", "UP")
       ], [16, 11, 8]),
+
       path("經旺角、金鐘", [
         m("KTL", "DIH", "DOWN"),
         m("TWL", "MOK", "DOWN"),
         m("ISL", "ADM", "UP")
       ], [16, 10, 8]),
+
       path("經油塘、北角", [
         m("KTL", "DIH", "UP"),
         m("TKL", "YAT", "DOWN"),
@@ -1076,11 +1113,13 @@ const CLINICS = [
         m("EAL", "ADM", "UP"),
         m("TML", "HUH", "DOWN")
       ], [8, 11, 16]),
+
       path("經金鐘、旺角", [
         m("ISL", "CAB", "DOWN"),
         m("TWL", "ADM", "UP"),
         m("KTL", "MOK", "UP")
       ], [8, 10, 16]),
+
       path("經北角、油塘", [
         m("ISL", "CAB", "UP"),
         m("TKL", "NOP", "UP"),
@@ -1089,40 +1128,54 @@ const CLINICS = [
     ]
   },
   {
-    id: "quarry", name: "鰂魚涌", end: "鰂魚涌",
+    id: "quarry",
+    name: "鰂魚涌",
+    end: "鰂魚涌",
     out: [
       path("經油塘", [
-        m("KTL", "DIH", "UP"), m("TKL", "YAT", "DOWN")
+        m("KTL", "DIH", "UP"),
+        m("TKL", "YAT", "DOWN")
       ], [15, 8])
     ],
     back: [
       path("經油塘", [
-        m("TKL", "QUB", "UP"), m("KTL", "YAT", "DOWN")
+        m("TKL", "QUB", "UP"),
+        m("KTL", "YAT", "DOWN")
       ], [8, 15])
     ]
   },
   {
-    id: "mongkok", name: "旺角雅蘭中心", end: "旺角",
+    id: "mongkok",
+    name: "旺角雅蘭中心",
+    end: "旺角",
     out: [
-      path("觀塘綫直達", [m("KTL", "DIH", "DOWN")], [16])
+      path("觀塘綫直達", [
+        m("KTL", "DIH", "DOWN")
+      ], [16])
     ],
     back: [
-      path("觀塘綫直達", [m("KTL", "MOK", "UP")], [16])
+      path("觀塘綫直達", [
+        m("KTL", "MOK", "UP")
+      ], [16])
     ]
   },
   {
-    id: "hospital", name: "司徒拔道港安醫院", end: "港安醫院",
+    id: "hospital",
+    name: "司徒拔道港安醫院",
+    end: "港安醫院",
     out: [
       path("經紅磡、金鐘 · 6／15", [
         m("TML", "DIH", "UP"),
         m("EAL", "HUH", "DOWN"),
         [B6O, B15O]
       ], [16, 11, 20]),
+
       path("經旺角、金鐘 · 6／15", [
         m("KTL", "DIH", "DOWN"),
         m("TWL", "MOK", "DOWN"),
         [B6O, B15O]
       ], [16, 10, 20]),
+
       path("經油塘、北角、銅鑼灣 · 26", [
         m("KTL", "DIH", "UP"),
         m("TKL", "YAT", "DOWN"),
@@ -1136,11 +1189,13 @@ const CLINICS = [
         m("EAL", "ADM", "UP"),
         m("TML", "HUH", "DOWN")
       ], [20, 11, 16]),
+
       path("6／15 · 經金鐘、旺角", [
         [B6I, B15I],
         m("TWL", "ADM", "UP"),
         m("KTL", "MOK", "UP")
       ], [20, 10, 16]),
+
       path("26 · 經銅鑼灣、北角、油塘", [
         GBACK,
         m("ISL", "CAB", "UP"),
@@ -1151,15 +1206,78 @@ const CLINICS = [
   }
 ];
 
+const RAIL_ROUTES = [
+  {
+    id: "ktlBoard",
+    title: "觀塘綫 · 鑽石山 ⇄ 旺角",
+    color: LINES.KTL.color,
+    segments: [
+      {
+        line: "KTL",
+        stops: ["DIH", "WTS", "LOF", "KOT", "SKM", "PRE", "MOK"],
+        directions: ["DOWN", "UP"]
+      }
+    ]
+  },
+  {
+    id: "rail-dih-adm",
+    title: "鑽石山 ⇄ 金鐘",
+    color: LINES.TML.color,
+    transfer: "紅磡",
+    segments: [
+      {
+        line: "TML",
+        stops: ["DIH", "KAT", "SUW", "TKW", "HOM", "HUH"],
+        directions: ["UP", "DOWN"]
+      },
+      {
+        line: "EAL",
+        stops: ["HUH", "EXC", "ADM"],
+        directions: ["DOWN", "UP"]
+      }
+    ]
+  },
+  {
+    id: "rail-dih-qub",
+    title: "鑽石山 ⇄ 鰂魚涌",
+    color: LINES.KTL.color,
+    transfer: "油塘",
+    segments: [
+      {
+        line: "KTL",
+        stops: ["DIH", "CHH", "KOB", "NTK", "KWT", "LAT", "YAT"],
+        directions: ["UP", "DOWN"]
+      },
+      {
+        line: "TKL",
+        stops: ["YAT", "QUB"],
+        directions: ["DOWN", "UP"]
+      }
+    ]
+  },
+  {
+    id: "rail-adm-qub",
+    title: "金鐘 ⇄ 鰂魚涌",
+    color: LINES.ISL.color,
+    segments: [
+      {
+        line: "ISL",
+        stops: ["ADM", "WAC", "CAB", "TIH", "FOH", "NOP", "QUB"],
+        directions: ["UP", "DOWN"]
+      }
+    ]
+  }
+];
+
 /* =========================================================
-   4. App 狀態
+   4. App 狀態及到站資料
    ========================================================= */
 
 const preferences = readObject("ray-eta-stops-v3");
 const states = new Map();
 const cardViews = new Map();
 const clinicViews = [];
-const journeyViews = [];
+const railBoards = [];
 const discoveries = new Map();
 
 let ready = false;
@@ -1171,9 +1289,13 @@ const savedDirection = readStore("ray-eta-ui-direction", "out");
 const app = {
   filter: savedClinic === "all" ||
     CLINICS.some(clinic => clinic.id === savedClinic)
-      ? savedClinic : "all",
+      ? savedClinic
+      : "all",
+
   direction: ["out", "back"].includes(savedDirection)
-    ? savedDirection : "out",
+    ? savedDirection
+    : "out",
+
   offline: navigator.onLine === false,
   refreshing: false,
   nextAt: Date.now(),
@@ -1206,10 +1328,14 @@ function ensureState(id) {
 
 function staleReasons(state, now) {
   const reasons = [];
+
   if (state.error) reasons.push(state.error);
   if (app.offline) reasons.push("離線");
 
-  if (state.receivedAt !== null && now - state.receivedAt > S.stale) {
+  if (
+    state.receivedAt !== null &&
+    now - state.receivedAt > S.stale
+  ) {
     reasons.push("資料過期");
   }
 
@@ -1217,6 +1343,7 @@ function staleReasons(state, now) {
     if (now - state.sourceAt > S.sourceStale) {
       reasons.push("來源資料過期");
     }
+
     if (state.sourceAt - now > S.futureTolerance) {
       reasons.push("來源時間異常");
     }
@@ -1227,7 +1354,8 @@ function staleReasons(state, now) {
 
 function stateHealthy(state, now) {
   return Boolean(
-    state && state.receivedAt !== null &&
+    state &&
+    state.receivedAt !== null &&
     staleReasons(state, now).length === 0
   );
 }
@@ -1239,17 +1367,20 @@ function currentArrivals(state, now, stale = false) {
 }
 
 function normalize(items) {
-  if (!Array.isArray(items)) throw new Error("預報格式錯誤");
+  if (!Array.isArray(items)) {
+    throw new Error("預報格式錯誤");
+  }
 
   const supplied = items.filter(item =>
     item && item.time != null && item.time !== ""
   );
 
-  const arrivals = supplied.map(item => ({
-    time: timestamp(item.time),
-    destination: clean(item.destination),
-    platform: item.platform == null ? "" : String(item.platform)
-  }))
+  const arrivals = supplied
+    .map(item => ({
+      time: timestamp(item.time),
+      destination: clean(item.destination),
+      platform: item.platform == null ? "" : String(item.platform)
+    }))
     .filter(item => item.time !== null)
     .sort((a, b) => a.time - b.time);
 
@@ -1259,7 +1390,9 @@ function normalize(items) {
 
   return {
     arrivals,
-    warning: arrivals.length < supplied.length ? "部分預報無效" : ""
+    warning: arrivals.length < supplied.length
+      ? "部分預報無效"
+      : ""
   };
 }
 
@@ -1275,17 +1408,24 @@ function mtrURL(line, station) {
 
 async function fetchMTR(config, force) {
   const packet = await getJSON(
-    mtrURL(config.line, config.station), S.etaCache, force
+    mtrURL(config.line, config.station),
+    S.etaCache,
+    force
   );
 
   const json = packet.data;
+
   if (!json || typeof json !== "object") {
     throw new Error("港鐵回應格式錯誤");
   }
 
   const delayCode = String(json.isdelay).toUpperCase();
+
   const delayed = delayCode === "Y"
-    ? true : delayCode === "N" ? false : null;
+    ? true
+    : delayCode === "N"
+      ? false
+      : null;
 
   const common = {
     receivedAt: packet.receivedAt,
@@ -1306,11 +1446,13 @@ async function fetchMTR(config, force) {
   }
 
   const station = json.data?.[`${config.line}-${config.station}`];
+
   if (!station || typeof station !== "object") {
     throw new Error("未收到車站資料");
   }
 
   const trains = station[config.direction] ?? [];
+
   if (!Array.isArray(trains)) {
     throw new Error("港鐵班次格式錯誤");
   }
@@ -1324,10 +1466,15 @@ async function fetchMTR(config, force) {
   return {
     ...common,
     arrivals: result.arrivals,
+
     sourceAt: firstTime(
-      station.sys_time, station.curr_time,
-      json.sys_time, json.curr_time, json.cur_time
+      station.sys_time,
+      station.curr_time,
+      json.sys_time,
+      json.curr_time,
+      json.cur_time
     ),
+
     warning: join([
       delayed ? clean(json.message) || "服務延誤" : "",
       result.warning
@@ -1336,16 +1483,22 @@ async function fetchMTR(config, force) {
 }
 
 /* =========================================================
-   6. 選站、城巴及小巴 API
+   6. 選站、城巴及小巴
    ========================================================= */
 
 class SelectionRequired extends Error {}
 
 function discover(config, finder) {
   const saved = discoveries.get(config.id);
-  if (saved && Date.now() < saved.expiresAt) return saved.promise;
 
-  const entry = { expiresAt: Infinity, promise: null };
+  if (saved && Date.now() < saved.expiresAt) {
+    return saved.promise;
+  }
+
+  const entry = {
+    expiresAt: Infinity,
+    promise: null
+  };
 
   entry.promise = Promise.resolve()
     .then(() => finder(config))
@@ -1357,6 +1510,7 @@ function discover(config, finder) {
       if (discoveries.get(config.id) === entry) {
         discoveries.delete(config.id);
       }
+
       throw error;
     });
 
@@ -1365,20 +1519,26 @@ function discover(config, finder) {
 }
 
 function saveChoice(id, token) {
-  if (token) preferences[id] = token;
-  else delete preferences[id];
+  if (token) {
+    preferences[id] = token;
+  } else {
+    delete preferences[id];
+  }
 
-  writeStore("ray-eta-stops-v3", JSON.stringify(preferences));
+  saveStore("ray-eta-stops-v3", JSON.stringify(preferences));
 }
 
 function chooseStop(config, candidates) {
   const state = ensureState(config.id);
   state.choices = candidates;
 
-  if (!candidates.length) throw new Error("搵唔到上車站");
+  if (!candidates.length) {
+    throw new Error("搵唔到上車站");
+  }
 
   const saved = typeof preferences[config.id] === "string"
-    ? preferences[config.id] : "";
+    ? preferences[config.id]
+    : "";
 
   const match = candidates.find(item => item.token === saved);
 
@@ -1406,13 +1566,17 @@ const CTB = "https://rt.data.gov.hk/v2/transport/citybus";
 
 async function findBusStops(config) {
   const direction = config.bound === "O" ? "outbound" : "inbound";
+
   const packet = await getJSON(
     `${CTB}/route-stop/CTB/${config.route}/${direction}`,
     S.metadataCache
   );
 
   const raw = packet.data?.data;
-  if (!Array.isArray(raw)) throw new Error("巴士站序格式錯誤");
+
+  if (!Array.isArray(raw)) {
+    throw new Error("巴士站序格式錯誤");
+  }
 
   const rows = raw.filter(row => row && row.stop != null);
 
@@ -1421,7 +1585,9 @@ async function findBusStops(config) {
       String(row.stop) === config.fixedStop
     );
 
-    if (!matches.length) throw new Error("金鐘上車站未能配對");
+    if (!matches.length) {
+      throw new Error("金鐘上車站未能配對");
+    }
 
     return matches.map(row => ({
       token: `${row.stop}/${row.seq}`,
@@ -1439,6 +1605,7 @@ async function findBusStops(config) {
     );
 
     const data = stopPacket.data?.data;
+
     if (!data || typeof data !== "object") {
       throw new Error("巴士站名資料不完整");
     }
@@ -1463,11 +1630,15 @@ async function fetchCTB(config, force) {
 
   const packet = await getJSON(
     `${CTB}/eta/CTB/${stop.stop}/${config.route}`,
-    S.etaCache, force
+    S.etaCache,
+    force
   );
 
   const raw = packet.data?.data;
-  if (!Array.isArray(raw)) throw new Error("巴士預報格式錯誤");
+
+  if (!Array.isArray(raw)) {
+    throw new Error("巴士預報格式錯誤");
+  }
 
   const sameDirection = raw.filter(row =>
     row &&
@@ -1480,8 +1651,13 @@ async function fetchCTB(config, force) {
   let sequenceWarning = "";
 
   if (!rows.length && sameDirection.length) {
-    const sequences = new Set(sameDirection.map(row => String(row.seq)));
-    if (sequences.size !== 1) throw new Error("多組站序，未能配對");
+    const sequences = new Set(
+      sameDirection.map(row => String(row.seq))
+    );
+
+    if (sequences.size !== 1) {
+      throw new Error("多組站序，未能配對");
+    }
 
     rows = sameDirection;
     sequenceWarning = "站序不同，已按站點及方向配對";
@@ -1495,15 +1671,21 @@ async function fetchCTB(config, force) {
   return {
     arrivals: result.arrivals,
     receivedAt: packet.receivedAt,
+
     sourceAt: latestTime(rows.map(row => row.data_timestamp)) ??
       firstTime(packet.data.generated_timestamp),
+
     stopTitle: stop.name,
+
     warning: join([
       result.warning,
       sequenceWarning,
       raw.length && !sameDirection.length ? "站點／方向未配對" : ""
     ]),
-    notice: join(rows.map(row => clean(row.rmk_tc) || clean(row.rmk_en)))
+
+    notice: join(rows.map(row =>
+      clean(row.rmk_tc) || clean(row.rmk_en)
+    ))
   };
 }
 
@@ -1516,15 +1698,24 @@ async function findGmbStops(config) {
   );
 
   const raw = packet.data?.data;
-  const routes = Array.isArray(raw)
-    ? raw : raw && typeof raw === "object" ? [raw] : [];
 
-  if (!routes.length) throw new Error("未收到小巴路線資料");
+  const routes = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === "object"
+      ? [raw]
+      : [];
+
+  if (!routes.length) {
+    throw new Error("未收到小巴路線資料");
+  }
 
   const jobs = [];
 
   for (const route of routes) {
-    if (route.route_id == null || !Array.isArray(route.directions)) {
+    if (
+      route.route_id == null ||
+      !Array.isArray(route.directions)
+    ) {
       throw new Error("小巴路線格式錯誤");
     }
 
@@ -1540,27 +1731,42 @@ async function findGmbStops(config) {
         );
 
         const stops = stopPacket.data?.data?.route_stops;
-        if (!Array.isArray(stops)) throw new Error("小巴站序格式錯誤");
 
-        return stops.filter(stop =>
-          stop &&
-          stop.stop_seq != null &&
-          clean(stop.name_tc).includes(config.stopMatch) &&
-          (config.id !== "gmb26-out" || Number(stop.stop_seq) === 1)
-        ).map(stop => ({
-          token: `${route.route_id}/${direction.route_seq}/${stop.stop_seq}`,
-          routeId: route.route_id,
-          routeSeq: direction.route_seq,
-          stopSeq: stop.stop_seq,
-          name: clean(stop.name_tc),
-          destination: clean(direction.dest_tc),
-          label: join([
-            clean(stop.name_tc),
-            clean(direction.dest_tc) ? `往 ${clean(direction.dest_tc)}` : "",
-            clean(direction.orig_tc) ? `由 ${clean(direction.orig_tc)}` : "",
-            `站序 ${stop.stop_seq}`
-          ])
-        }));
+        if (!Array.isArray(stops)) {
+          throw new Error("小巴站序格式錯誤");
+        }
+
+        return stops
+          .filter(stop =>
+            stop &&
+            stop.stop_seq != null &&
+            clean(stop.name_tc).includes(config.stopMatch) &&
+            (
+              config.id !== "gmb26-out" ||
+              Number(stop.stop_seq) === 1
+            )
+          )
+          .map(stop => ({
+            token:
+              `${route.route_id}/${direction.route_seq}/${stop.stop_seq}`,
+
+            routeId: route.route_id,
+            routeSeq: direction.route_seq,
+            stopSeq: stop.stop_seq,
+            name: clean(stop.name_tc),
+            destination: clean(direction.dest_tc),
+
+            label: join([
+              clean(stop.name_tc),
+              clean(direction.dest_tc)
+                ? `往 ${clean(direction.dest_tc)}`
+                : "",
+              clean(direction.orig_tc)
+                ? `由 ${clean(direction.orig_tc)}`
+                : "",
+              `站序 ${stop.stop_seq}`
+            ])
+          }));
       })());
     }
   }
@@ -1569,7 +1775,9 @@ async function findGmbStops(config) {
   const stops = new Map();
 
   for (const list of results) {
-    for (const stop of list) stops.set(stop.token, stop);
+    for (const stop of list) {
+      stops.set(stop.token, stop);
+    }
   }
 
   return [...stops.values()];
@@ -1581,10 +1789,12 @@ async function fetchGMB(config, force) {
 
   const packet = await getJSON(
     `${GMB}/eta/route-stop/${stop.routeId}/${stop.routeSeq}/${stop.stopSeq}`,
-    S.etaCache, force
+    S.etaCache,
+    force
   );
 
   const raw = packet.data?.data;
+
   const data = Array.isArray(raw)
     ? raw.find(item =>
         item &&
@@ -1599,33 +1809,51 @@ async function fetchGMB(config, force) {
   }
 
   if (
-    (data.route_id != null && String(data.route_id) !== String(stop.routeId)) ||
-    (data.route_seq != null && Number(data.route_seq) !== Number(stop.routeSeq)) ||
-    (data.stop_seq != null && Number(data.stop_seq) !== Number(stop.stopSeq))
+    (
+      data.route_id != null &&
+      String(data.route_id) !== String(stop.routeId)
+    ) ||
+    (
+      data.route_seq != null &&
+      Number(data.route_seq) !== Number(stop.routeSeq)
+    ) ||
+    (
+      data.stop_seq != null &&
+      Number(data.stop_seq) !== Number(stop.stopSeq)
+    )
   ) {
     throw new Error("小巴站點／方向未配對");
   }
 
   const common = {
     receivedAt: packet.receivedAt,
+
     sourceAt: firstTime(
-      data.data_timestamp, packet.data.generated_timestamp
+      data.data_timestamp,
+      packet.data.generated_timestamp
     ),
+
     stopTitle: stop.name,
+
     direction: stop.destination
-      ? `往 ${stop.destination}` : config.directionLabel
+      ? `往 ${stop.destination}`
+      : config.directionLabel
   };
 
   if (data.enabled === false) {
     return {
       ...common,
       arrivals: [],
-      warning: clean(data.description_tc) ||
-        clean(data.description_en) || "到站預報暫停"
+      warning:
+        clean(data.description_tc) ||
+        clean(data.description_en) ||
+        "到站預報暫停"
     };
   }
 
-  if (!Array.isArray(data.eta)) throw new Error("小巴班次格式錯誤");
+  if (!Array.isArray(data.eta)) {
+    throw new Error("小巴班次格式錯誤");
+  }
 
   const result = normalize(data.eta.map(item => ({
     time: item?.timestamp,
@@ -1636,6 +1864,7 @@ async function fetchGMB(config, force) {
     ...common,
     arrivals: result.arrivals,
     warning: result.warning,
+
     notice: join(data.eta.map(item =>
       clean(item?.remarks_tc) || clean(item?.remarks_en)
     ))
@@ -1649,418 +1878,7 @@ const PROVIDERS = {
 };
 
 /* =========================================================
-   7. 門到門設定
-   ========================================================= */
-
-const JOURNEY_KEY = "ray-eta-journeys-v1";
-const RECORD_KEY = "ray-eta-trip-records-v1";
-const journeySettings = readObject(JOURNEY_KEY);
-
-function journeyConfig(key) {
-  const value = journeySettings[key];
-  return value && typeof value === "object" &&
-    !Array.isArray(value) ? value : {};
-}
-
-function validRange(config) {
-  return Number.isFinite(config.min) &&
-    Number.isFinite(config.max) &&
-    config.min > 0 &&
-    config.max >= config.min &&
-    config.max <= 1440;
-}
-
-function makeField(labelText, type, value = "") {
-  const wrapper = el("label", "field");
-  const input = el("input");
-  input.type = type;
-  input.value = value == null ? "" : String(value);
-  wrapper.append(el("span", "", labelText), input);
-  return { wrapper, input };
-}
-
-function makeMinuteField(labelText, value, allowZero = false) {
-  const field = makeField(labelText, "number", value);
-  field.input.min = allowZero ? "0" : "0.1";
-  field.input.max = "1440";
-  field.input.step = "0.1";
-  field.input.inputMode = "decimal";
-  return field;
-}
-
-function readMinutes(input, allowZero = false) {
-  if (input.value.trim() === "") return null;
-  const value = Number(input.value);
-
-  return Number.isFinite(value) &&
-    (allowZero ? value >= 0 : value > 0) &&
-    value <= 1440 ? value : null;
-}
-
-function renderJourney(view, now = Date.now()) {
-  const config = journeyConfig(view.key);
-  const mode = $("planMode").value;
-
-  if (!validRange(config)) {
-    text(view.total, "未設定全程參考");
-    text(view.schedule, "展開「全程及步行設定」輸入分鐘");
-    text(view.note,
-      "原有手動車程未包兩端步行、候車及轉車，唔會當作門到門時間。");
-    return;
-  }
-
-  text(view.total, `約 ${rangeLabel(config.min, config.max)} 分鐘`);
-
-  const anchor = mode === "now"
-    ? now : parseHKInput($("planTime").value);
-
-  if (anchor === null) {
-    text(view.schedule, "請輸入有效的香港日期及時間");
-  } else if (mode === "arrive") {
-    text(view.schedule,
-      `${clockRange(
-        anchor - config.max * 60000,
-        anchor - config.min * 60000,
-        anchor
-      )} 出發 → ${clockLabel(anchor, anchor)} 到${view.destination}`
-    );
-  } else {
-    text(view.schedule,
-      `${mode === "now" ? "而家" : clockLabel(anchor, anchor)}出發 → ` +
-      `約 ${clockRange(
-        anchor + config.min * 60000,
-        anchor + config.max * 60000,
-        anchor
-      )} 到${view.destination}`
-    );
-  }
-
-  const walks = [];
-  if (Number.isFinite(config.startWalk) && config.startWalk >= 0) {
-    walks.push(`起點步行 ${minuteLabel(config.startWalk)} 分鐘`);
-  }
-  if (Number.isFinite(config.endWalk) && config.endWalk >= 0) {
-    walks.push(`終點步行 ${minuteLabel(config.endWalk)} 分鐘`);
-  }
-
-  text(view.note, join([
-    mode === "arrive"
-      ? "按全程參考倒推；想預留較多時間，請用出發範圍較早一端，唔保證準時到達。"
-      : "手動全程參考，已包步行、候車及轉車；唔係實時班次銜接預測。",
-    walks.length ? `${walks.join("；")}（獨立備註，唔再額外加時）` : ""
-  ]));
-}
-
-function renderJourneys(now = Date.now()) {
-  journeyViews.forEach(view => {
-    if (!view.panel.hidden && !view.clinic.hidden &&
-        !view.commute.hidden) {
-      renderJourney(view, now);
-    }
-  });
-}
-
-function makeSettings(view) {
-  const config = journeyConfig(view.key);
-  const details = el("details", "settings");
-  details.appendChild(el("summary", "", "全程及步行設定"));
-
-  const body = el("div", "details-body");
-  const grid = el("div", "field-grid");
-
-  const min = makeMinuteField("全程較快一端（分鐘）", config.min);
-  const max = makeMinuteField("全程較慢一端（分鐘）", config.max);
-  const startWalk = makeMinuteField(
-    "起點 → 月台／車站步行（選填）", config.startWalk, true
-  );
-  const endWalk = makeMinuteField(
-    "最後落車 → 門口步行（選填）", config.endWalk, true
-  );
-
-  grid.append(
-    min.wrapper, max.wrapper,
-    startWalk.wrapper, endWalk.wrapper
-  );
-
-  const explanation = el("p", "note",
-    "固定 45 分鐘就兩格都填 45。全程必須已包步行、候車及轉車。" +
-    "步行欄只作獨立備註，唔會再加落全程。" +
-    "每個診所、方向及路線分開儲存。"
-  );
-
-  const actions = el("div", "actions");
-  const save = el("button", "small-button primary-button", "儲存設定");
-  const clear = el("button", "small-button", "清除呢條路線設定");
-  const feedback = el("p", "feedback");
-  feedback.setAttribute("role", "status");
-  save.type = clear.type = "button";
-
-  save.addEventListener("click", () => {
-    const next = {
-      min: readMinutes(min.input),
-      max: readMinutes(max.input),
-      startWalk: readMinutes(startWalk.input, true),
-      endWalk: readMinutes(endWalk.input, true)
-    };
-
-    if (!validRange(next)) {
-      text(feedback, "請填有效全程範圍，較慢一端唔可以細過較快一端。");
-      return;
-    }
-
-    if ([startWalk, endWalk].some(field =>
-      field.input.value.trim() !== "" &&
-      readMinutes(field.input, true) === null
-    )) {
-      text(feedback, "步行時間請留空，或輸入 0 至 1440 分鐘。");
-      return;
-    }
-
-    if ((next.startWalk ?? 0) + (next.endWalk ?? 0) > next.min) {
-      text(feedback, "兩段步行合計大過全程較快一端，請檢查。");
-      return;
-    }
-
-    const updated = { ...journeySettings, [view.key]: next };
-
-    if (!writeStore(JOURNEY_KEY, JSON.stringify(updated))) {
-      text(feedback, "未能儲存，請檢查瀏覽器儲存權限或空間。");
-      return;
-    }
-
-    journeySettings[view.key] = next;
-    text(feedback, "已儲存。");
-    renderJourney(view);
-  });
-
-  clear.addEventListener("click", () => {
-    const updated = { ...journeySettings };
-    delete updated[view.key];
-
-    if (!writeStore(JOURNEY_KEY, JSON.stringify(updated))) {
-      text(feedback, "未能清除設定。");
-      return;
-    }
-
-    delete journeySettings[view.key];
-    [min, max, startWalk, endWalk].forEach(field => {
-      field.input.value = "";
-    });
-
-    text(feedback, "已清除呢條路線設定；通勤紀錄仍然保留。");
-    renderJourney(view);
-  });
-
-  actions.append(save, clear);
-  body.append(grid, explanation, actions, feedback);
-  details.appendChild(body);
-  return details;
-}
-
-/* =========================================================
-   8. 通勤紀錄
-   ========================================================= */
-
-function loadTripRecords() {
-  try {
-    const value = JSON.parse(readStore(RECORD_KEY, "[]"));
-    if (!Array.isArray(value)) return [];
-
-    return value.filter(record =>
-      record &&
-      typeof record.key === "string" &&
-      Array.isArray(record.times) &&
-      record.times.length === 5 &&
-      record.times.every(time =>
-        Number.isFinite(time) && Math.abs(time) <= 8.64e15
-      ) &&
-      record.times.every((time, index, list) =>
-        index === 0 || time >= list[index - 1]
-      ) &&
-      record.times[4] > record.times[0]
-    ).slice(-200);
-  } catch {
-    return [];
-  }
-}
-
-let tripRecords = loadTripRecords();
-
-function makeRecorder(view, clinic, direction, route) {
-  const details = el("details", "recorder");
-  details.appendChild(el("summary", "", "記錄今次通勤"));
-
-  const body = el("div", "details-body");
-  body.appendChild(el("p", "note",
-    "逐步按「記而家」，或手動補改香港日期時間。" +
-    "五個時間填齊先可以儲存，精度為分鐘。" +
-    "第一次上車至最後落車包含中途轉車，唔會當作純車程。" +
-    "儲存後唔會自動覆蓋全程設定。"
-  ));
-
-  const names = direction === "out"
-    ? ["出門", "到起點月台／車站", "第一次上車", "最後一程落車", "到目的地門口"]
-    : ["離開工作地點", "到起點月台／車站", "第一次上車", "最後一程落車", "到屋企"];
-
-  const inputs = [];
-
-  names.forEach(name => {
-    const row = el("div", "record-step");
-    const field = makeField(name, "datetime-local");
-    field.input.step = "60";
-
-    const button = el("button", "small-button", "記而家");
-    button.type = "button";
-
-    button.addEventListener("click", () => {
-      field.input.value = hkInputValue();
-    });
-
-    inputs.push(field.input);
-    row.append(field.wrapper, button);
-    body.appendChild(row);
-  });
-
-  const actions = el("div", "actions");
-  const save = el("button", "small-button primary-button", "儲存今次紀錄");
-  const clear = el("button", "small-button", "清空輸入");
-  const feedback = el("p", "feedback");
-  const stats = el("p", "note");
-  const list = el("ol", "record-list");
-  save.type = clear.type = "button";
-  feedback.setAttribute("role", "status");
-
-  function renderRecords() {
-    const matching = tripRecords.filter(record => record.key === view.key);
-    const recent = matching.slice(-5).reverse();
-
-    if (!matching.length) {
-      text(stats, "呢條路線暫未有紀錄。");
-    } else {
-      const totals = matching.map(record =>
-        (record.times[4] - record.times[0]) / 60000
-      );
-      text(stats,
-        `本機保留 ${matching.length} 次紀錄；` +
-        `全程範圍 ${rangeLabel(Math.min(...totals), Math.max(...totals))} 分鐘。` +
-        "以下顯示最近儲存的 5 次；唔會自動當作建議或平均值。"
-      );
-    }
-
-    list.replaceChildren(...recent.map(record => {
-      const [start, platform, board, alight, end] = record.times;
-      const mins = (a, b) => minuteLabel((b - a) / 60000);
-      const item = el("li");
-
-      item.appendChild(el("span", "",
-        `${dateKey(new Date(start))} ` +
-        `${hkMinuteFormat.format(start)} → ${clockLabel(end, start)}` +
-        `：全程 ${mins(start, end)} 分鐘；` +
-        `起點步行 ${mins(start, platform)} 分鐘；` +
-        `起點候車 ${mins(platform, board)} 分鐘；` +
-        `終點步行 ${mins(alight, end)} 分鐘。`
-      ));
-
-      const remove = el("button",
-        "small-button danger-button record-delete", "刪除");
-      remove.type = "button";
-      remove.setAttribute("aria-label",
-        `刪除 ${dateKey(new Date(start))} ${hkMinuteFormat.format(start)} 的紀錄`);
-
-      remove.addEventListener("click", () => {
-        if (!window.confirm("確定刪除呢次通勤紀錄？")) return;
-
-        const next = tripRecords.filter(value => value !== record);
-        if (!writeStore(RECORD_KEY, JSON.stringify(next))) {
-          text(feedback, "未能刪除紀錄。");
-          return;
-        }
-
-        tripRecords = next;
-        text(feedback, "已刪除。");
-        renderRecords();
-      });
-
-      item.appendChild(remove);
-      return item;
-    }));
-  }
-
-  save.addEventListener("click", () => {
-    const times = inputs.map(input => parseHKInput(input.value));
-
-    if (times.some(time => time === null)) {
-      text(feedback, "請填齊五個有效的香港日期及時間。");
-      return;
-    }
-
-    if (times.some((time, index) =>
-      index > 0 && time < times[index - 1]
-    )) {
-      text(feedback, "時間次序有誤，請檢查日期及時間。");
-      return;
-    }
-
-    if (times[4] <= times[0]) {
-      text(feedback, "全程時間必須大過零。");
-      return;
-    }
-
-    if (times[4] - times[0] > 24 * 60 * 60000) {
-      text(feedback, "全程超過 24 小時，請檢查日期。");
-      return;
-    }
-
-    if (tripRecords.some(record =>
-      record.key === view.key &&
-      record.times.every((time, index) => time === times[index])
-    )) {
-      text(feedback, "呢組時間已經儲存過。");
-      return;
-    }
-
-    const record = {
-      key: view.key,
-      clinic: clinic.id,
-      clinicName: clinic.name,
-      direction,
-      route: route.name,
-      times,
-      savedAt: Date.now()
-    };
-
-    const next = [...tripRecords, record].slice(-200);
-
-    if (!writeStore(RECORD_KEY, JSON.stringify(next))) {
-      text(feedback, "未能儲存，請檢查瀏覽器儲存權限或空間。");
-      return;
-    }
-
-    tripRecords = next;
-    text(feedback,
-      "已儲存；全程設定未有自動更改。所有路線合共最多保留最近 200 次。");
-    renderRecords();
-  });
-
-  clear.addEventListener("click", () => {
-    inputs.forEach(input => { input.value = ""; });
-    text(feedback, "");
-  });
-
-  // 其他路線新增紀錄而觸發總數上限時，重新展開會刷新列表。
-  details.addEventListener("toggle", () => {
-    if (details.open) renderRecords();
-  });
-
-  actions.append(save, clear);
-  body.append(actions, feedback, stats, list);
-  details.appendChild(body);
-  renderRecords();
-  return details;
-}
-
-/* =========================================================
-   9. 診所及 ETA 畫面
+   7. 診所畫面
    ========================================================= */
 
 function viewVisible(view) {
@@ -2088,29 +1906,47 @@ function makeCard(id, context) {
   const picker = el("div", "picker");
   const label = el("label", "", "上車站／方向");
   const select = el("select");
+
   const number = ++uiSerial;
 
   heading.id = `card-title-${number}`;
   select.id = `stop-picker-${number}`;
   label.htmlFor = select.id;
+
   card.setAttribute("aria-labelledby", heading.id);
 
-  text(heading, config.type === "mtr"
-    ? LINES[config.line].name
-    : `${config.type === "ctb" ? "城巴" : "小巴"} ${config.route}`);
+  text(
+    heading,
+    config.type === "mtr"
+      ? LINES[config.line].name
+      : `${config.type === "ctb" ? "城巴" : "小巴"} ${config.route}`
+  );
 
-  card.style.setProperty("--line-color",
-    config.type === "mtr" ? LINES[config.line].color
-      : config.type === "ctb" ? "#f4c40f" : "#35a454");
+  card.style.setProperty(
+    "--line-color",
+    config.type === "mtr"
+      ? LINES[config.line].color
+      : config.type === "ctb"
+        ? "#f4c40f"
+        : "#35a454"
+  );
 
   info.append(heading, platform);
   picker.append(label, select);
-  picker.hidden = status.hidden = true;
+
+  picker.hidden = true;
+  status.hidden = true;
+
   card.append(info, stack, status, picker);
 
   const view = {
     ...context,
-    card, platform, stack, status, picker, select,
+    card,
+    platform,
+    stack,
+    status,
+    picker,
+    select,
     rows: [],
     pickerSignature: ""
   };
@@ -2124,9 +1960,15 @@ function makeCard(id, context) {
     const state = states.get(id);
     const token = select.value;
 
-    if (token && !state.choices.some(item => item.token === token)) return;
+    if (
+      token &&
+      !state.choices.some(item => item.token === token)
+    ) {
+      return;
+    }
 
     saveChoice(id, token);
+
     const choices = state.choices;
 
     Object.assign(state, emptyState(), {
@@ -2137,61 +1979,11 @@ function makeCard(id, context) {
     });
 
     renderLeg(id);
+
     if (token) void refresh(true);
   });
 
   return card;
-}
-
-function attachJourney(panel, legs, clinic, direction, route, context) {
-  const summary = el("section", "journey-summary");
-  const eyebrow = el("p", "eyebrow",
-    `${direction === "out" ? "返工" : "放工"} · ${route.name} · 門到門全程參考`);
-  const total = el("h3", "journey-total");
-  const schedule = el("p", "journey-schedule");
-  const note = el("p", "note");
-  summary.append(eyebrow, total, schedule, note);
-
-  const view = {
-    ...context,
-    key: panel.id,
-    panel, total, schedule, note,
-    destination: direction === "out" ? clinic.name : "屋企"
-  };
-
-  journeyViews.push(view);
-
-  const live = el("details", "live-eta");
-  const liveNote = el("p", "note details-body",
-    "以下係各站目前的預報，唔係你到達轉車站時的班次。" +
-    "請留意終點站及現場指示；未有自動判斷你趕唔趕得切。"
-  );
-
-  live.append(
-    el("summary", "", "展開分段到站預報（目前班次）"),
-    legs,
-    liveNote
-  );
-
-  live.addEventListener("toggle", () => {
-    if (ready && live.open && viewVisible(view)) {
-      renderVisible();
-      void refresh(false);
-    }
-  });
-
-  const vehicleMinutes = route.minutes.reduce((sum, value) => sum + value, 0);
-
-  panel.append(
-    summary,
-    makeSettings(view),
-    makeRecorder(view, clinic, direction, route),
-    live,
-    el("p", "vehicle-reference",
-      `原有手動車程約 ${vehicleMinutes} 分鐘 · ` +
-      "未包候車、轉車步行及兩端步行，唔用作全程到達時間"
-    )
-  );
 }
 
 function makeCommute(clinic, direction, clinicElement) {
@@ -2201,8 +1993,10 @@ function makeCommute(clinic, direction, clinicElement) {
   const routes = clinic[direction];
   const key = `ray-eta-ui-route-${clinic.id}-${direction}`;
   const saved = Number(readStore(key, "0"));
+
   const initial = Number.isInteger(saved) &&
-    saved >= 0 && saved < routes.length ? saved : 0;
+    saved >= 0 &&
+    saved < routes.length ? saved : 0;
 
   const switcher = el("nav", "route-switch");
   switcher.setAttribute("aria-label", `${clinic.name}轉車方案`);
@@ -2211,23 +2005,28 @@ function makeCommute(clinic, direction, clinicElement) {
   const buttons = [];
 
   function selectRoute(index, persist = false) {
-    panels.forEach((panel, i) => { panel.hidden = i !== index; });
+    panels.forEach((panel, i) => {
+      panel.hidden = i !== index;
+    });
+
     buttons.forEach((button, i) => {
       button.setAttribute("aria-pressed", String(i === index));
     });
 
     if (persist) {
-      writeStore(key, String(index));
+      saveStore(key, String(index));
       selectionChanged();
     }
   }
 
   routes.forEach((route, index) => {
     const panel = el("section", "path");
+
     panel.id = `route-${clinic.id}-${direction}-${index}`;
     panel.setAttribute("aria-label", route.name);
 
     const button = el("button", "route-button", route.name);
+
     button.type = "button";
     button.setAttribute("aria-controls", panel.id);
     button.addEventListener("click", () => selectRoute(index, true));
@@ -2244,15 +2043,21 @@ function makeCommute(clinic, direction, clinicElement) {
       const heading = el("h3", "stage-heading");
 
       heading.append(
-        el("span", "stage-action",
-          `${stageIndex + 1}. ${stageIndex ? "轉車 · " : "上車 · "}`),
+        el(
+          "span",
+          "stage-action",
+          `${stageIndex + 1}. ${stageIndex ? "轉車 · " : "上車 · "}`
+        ),
         document.createTextNode(first.title)
       );
 
       const next = route.stages[stageIndex + 1];
+
       const alight = next
         ? LEGS.get(next[0]).transferName
-        : direction === "out" ? clinic.end : "鑽石山";
+        : direction === "out"
+          ? clinic.end
+          : "鑽石山";
 
       block.appendChild(heading);
 
@@ -2268,15 +2073,25 @@ function makeCommute(clinic, direction, clinicElement) {
       legs.appendChild(block);
     });
 
-    attachJourney(panel, legs, clinic, direction, route, {
-      clinic: clinicElement,
-      commute: section
-    });
+    const total = route.minutes.reduce((a, b) => a + b, 0);
+
+    panel.append(
+      legs,
+      el(
+        "p",
+        "journey-time",
+        `手動參考車程約 ${total} 分鐘 · 不包括候車及步行`
+      )
+    );
   });
 
-  if (routes.length > 1) section.appendChild(switcher);
+  if (routes.length > 1) {
+    section.appendChild(switcher);
+  }
+
   section.append(...panels);
   selectRoute(initial);
+
   return section;
 }
 
@@ -2284,6 +2099,7 @@ function buildClinics() {
   for (const clinic of CLINICS) {
     const section = el("section", "clinic");
     const title = el("h2", "clinic-title", clinic.name);
+
     title.id = `clinic-title-${clinic.id}`;
     section.setAttribute("aria-labelledby", title.id);
 
@@ -2300,20 +2116,27 @@ function buildClinics() {
 
 function applyVisibility() {
   for (const { clinic, section } of clinicViews) {
-    section.hidden = app.filter !== "all" && app.filter !== clinic.id;
+    section.hidden =
+      app.filter !== "all" &&
+      app.filter !== clinic.id;
+
     section.querySelectorAll(".commute").forEach(node => {
       node.hidden = node.dataset.direction !== app.direction;
     });
   }
 
   document.querySelectorAll(".filter").forEach(button => {
-    button.setAttribute("aria-pressed",
-      String(button.dataset.clinic === app.filter));
+    button.setAttribute(
+      "aria-pressed",
+      String(button.dataset.clinic === app.filter)
+    );
   });
 
   document.querySelectorAll(".direction-button").forEach(button => {
-    button.setAttribute("aria-pressed",
-      String(button.dataset.direction === app.direction));
+    button.setAttribute(
+      "aria-pressed",
+      String(button.dataset.direction === app.direction)
+    );
   });
 }
 
@@ -2338,8 +2161,13 @@ function renderPicker(view, state) {
     view.pickerSignature = signature;
   }
 
-  view.picker.hidden = !state.needsSelection && state.choices.length <= 1;
-  view.select.disabled = app.refreshing || app.offline ||
+  view.picker.hidden =
+    !state.needsSelection &&
+    state.choices.length <= 1;
+
+  view.select.disabled =
+    app.refreshing ||
+    app.offline ||
     !state.choices.length;
 }
 
@@ -2347,6 +2175,7 @@ function renderLeg(id, now = Date.now()) {
   const config = LEGS.get(id);
   const state = states.get(id);
   const list = cardViews.get(id);
+
   if (!config || !state || !list) return;
 
   const reasons = staleReasons(state, now);
@@ -2357,26 +2186,34 @@ function renderLeg(id, now = Date.now()) {
     ? [state.selectionMessage || "請選擇上車站／方向"]
     : [
         ...reasons,
-        stale && state.arrivals.length ? "倒數暫停 · 顯示舊預報時刻" : "",
+
+        stale && state.arrivals.length
+          ? "倒數暫停 · 顯示舊預報時刻"
+          : "",
+
         state.receivedAt === null && !state.error
-          ? app.refreshing ? "更新中…" : "等候更新" : "",
+          ? app.refreshing ? "更新中…" : "等候更新"
+          : "",
+
         state.receivedAt !== null && !arrivals.length
-          ? "暫無有效到站預報" : "",
+          ? "暫無有效到站預報"
+          : "",
+
         state.warning,
-        state.notice,
-        state.receivedAt !== null
-          ? `最近取得 ${hkClockFormat.format(state.receivedAt)}` : ""
+        state.notice
       ];
 
   for (const view of list) {
     optional(view.platform, join([
       state.stopTitle && state.stopTitle !== config.title
-        ? `上車：${state.stopTitle}` : "",
-      state.direction || config.directionLabel,
+        ? `上車：${state.stopTitle}`
+        : "",
       `${view.alight}落車`
     ]));
 
-    const count = state.needsSelection ? 1 : Math.max(1, arrivals.length);
+    const count = state.needsSelection
+      ? 1
+      : Math.max(1, arrivals.length);
 
     for (let index = 0; index < count; index++) {
       let row = view.rows[index];
@@ -2385,40 +2222,67 @@ function renderLeg(id, now = Date.now()) {
         const item = el("div", "train-item");
         const time = el("div", "train-time");
         const detail = el("p", "train-detail");
+
         item.append(time, detail);
         view.stack.appendChild(item);
+
         row = { item, time, detail };
         view.rows.push(row);
       }
 
-      const arrival = state.needsSelection ? null : arrivals[index];
+      const arrival = state.needsSelection
+        ? null
+        : arrivals[index];
+
       row.item.hidden = false;
 
-      text(row.time,
-        state.needsSelection ? "請選站"
+      text(
+        row.time,
+        state.needsSelection
+          ? "請選站"
           : arrival
-            ? stale ? hkMinuteFormat.format(arrival.time)
+            ? stale
+              ? hkMinuteFormat.format(arrival.time)
               : duration(arrival.time, now)
             : "—"
       );
 
-      text(row.detail, arrival ? join([
-        arrival.destination
-          ? `往 ${arrival.destination}`
-          : state.direction || config.directionLabel,
-        arrival.platform ? `${arrival.platform} 月台` : "",
-        stale ? "舊預報" : ""
-      ]) : "");
+      text(
+        row.detail,
+        arrival
+          ? join([
+              arrival.destination
+                ? `往 ${arrival.destination}`
+                : state.direction || config.directionLabel,
+              arrival.platform ? `${arrival.platform} 月台` : "",
+              stale ? "舊預報" : ""
+            ])
+          : ""
+      );
 
       row.time.classList.toggle("is-message", !arrival);
-      row.time.classList.toggle("is-soon",
-        Boolean(arrival && !stale && arrival.time - now <= 120000));
+
+      row.time.classList.toggle(
+        "is-soon",
+        Boolean(
+          arrival &&
+          !stale &&
+          arrival.time - now <= 120000
+        )
+      );
     }
 
-    view.rows.slice(count).forEach(row => { row.item.hidden = true; });
+    view.rows.slice(count).forEach(row => {
+      row.item.hidden = true;
+    });
+
     optional(view.status, join(messages));
-    view.card.classList.toggle("has-warning",
-      Boolean(stale || state.warning || state.needsSelection));
+
+    view.card.classList.toggle(
+      "has-warning",
+      Boolean(stale || state.warning || state.needsSelection)
+    );
+
     renderPicker(view, state);
   }
 }
@@ -2428,7 +2292,402 @@ function renderVisible(now = Date.now()) {
 }
 
 /* =========================================================
-   10. ETA 更新程序
+   8. 雙軌 SVG 路線圖：只有車站及 ETA，沒有車仔
+   ========================================================= */
+
+const NS = "http://www.w3.org/2000/svg";
+
+function svgNode(tag, attributes = {}, value = "") {
+  const node = document.createElementNS(NS, tag);
+
+  for (const [key, val] of Object.entries(attributes)) {
+    node.setAttribute(key, String(val));
+  }
+
+  if (value) node.textContent = value;
+  return node;
+}
+
+function makeBubble(svg, board, id, code, direction, y, left) {
+  const railX = left ? 140 : 280;
+  const x = left ? 18 : 316;
+  const middle = x + 43;
+  const bubbleY = y + (left ? 14 : -14);
+
+  const group = svgNode("g");
+  const title = svgNode("title");
+
+  const time = svgNode("text", {
+    x: middle,
+    y: bubbleY + 1,
+    class: "rail-countdown"
+  }, "—");
+
+  const destination = svgNode("text", {
+    x: middle,
+    y: bubbleY - 30,
+    class: "rail-destination"
+  });
+
+  const following = svgNode("text", {
+    x: middle,
+    y: bubbleY + 35,
+    class: "rail-following"
+  });
+
+  group.append(
+    title,
+
+    svgNode("line", {
+      x1: railX,
+      y1: bubbleY,
+      x2: left ? x + 86 : x,
+      y2: bubbleY,
+      class: "rail-link"
+    }),
+
+    svgNode("rect", {
+      x,
+      y: bubbleY - 17,
+      width: 86,
+      height: 34,
+      rx: 17,
+      class: "rail-bubble"
+    }),
+
+    time,
+    destination,
+    following
+  );
+
+  svg.appendChild(group);
+
+  board.cells.push({
+    id,
+    code,
+    direction,
+    group,
+    title,
+    time,
+    destination,
+    following
+  });
+}
+
+function buildSegment(route, segment, index, board) {
+  const section = el("section");
+  section.style.setProperty("--rail", LINES[segment.line].color);
+
+  const header = el("div", "rail-header");
+
+  header.append(
+    el("div", "rail-pill", LINES[segment.line].name),
+    el(
+      "div",
+      "rail-subtitle",
+      `${STATIONS[segment.stops[0]]} ⇄ ` +
+      STATIONS[segment.stops[segment.stops.length - 1]]
+    )
+  );
+
+  const directions = el("div", "rail-directions");
+
+  const left = el(
+    "span",
+    "",
+    `↓ 往${STATIONS[segment.stops[segment.stops.length - 1]]}`
+  );
+
+  const right = el(
+    "span",
+    "",
+    `↑ 往${STATIONS[segment.stops[0]]}`
+  );
+
+  left.appendChild(el(
+    "small",
+    "",
+    `${DIR[segment.line][segment.directions[0]]}方向`
+  ));
+
+  right.appendChild(el(
+    "small",
+    "",
+    `${DIR[segment.line][segment.directions[1]]}方向`
+  ));
+
+  directions.append(left, right);
+
+  const topY = 70;
+  const rowGap = 134;
+  const ys = segment.stops.map((_, i) => topY + i * rowGap);
+  const height = topY * 2 + rowGap * (segment.stops.length - 1);
+
+  const titleId = `${route.id}-${index}-title`;
+  const descId = `${route.id}-${index}-desc`;
+
+  const svg = svgNode("svg", {
+    class: "rail-art",
+    viewBox: `0 0 420 ${height}`,
+    role: "img",
+    "aria-labelledby": titleId,
+    "aria-describedby": descId
+  });
+
+  svg.append(
+    svgNode(
+      "title",
+      { id: titleId },
+      `${LINES[segment.line].name}雙向到站預報`
+    ),
+
+    svgNode(
+      "desc",
+      { id: descId },
+      "雙軌路線圖。左右氣泡分別顯示兩個方向的車站到站預報及其後班次倒數。"
+    ),
+
+    svgNode("line", {
+      x1: 140,
+      y1: 0,
+      x2: 140,
+      y2: height,
+      class: "rail-track"
+    }),
+
+    svgNode("line", {
+      x1: 280,
+      y1: 0,
+      x2: 280,
+      y2: height,
+      class: "rail-track"
+    })
+  );
+
+  segment.stops.forEach((code, i) => {
+    const y = ys[i];
+
+    svg.append(
+      svgNode("circle", {
+        cx: 140,
+        cy: y,
+        r: 10,
+        class: "rail-station"
+      }),
+
+      svgNode("circle", {
+        cx: 280,
+        cy: y,
+        r: 10,
+        class: "rail-station"
+      }),
+
+      svgNode("text", {
+        x: 210,
+        y,
+        class: "rail-name"
+      }, STATIONS[code])
+    );
+
+    segment.directions.forEach((direction, side) => {
+      const id = m(segment.line, code, direction);
+
+      ensureState(id);
+      board.ids.add(id);
+
+      makeBubble(
+        svg,
+        board,
+        id,
+        code,
+        direction,
+        y,
+        side === 0
+      );
+    });
+  });
+
+  section.append(header, directions, svg);
+  return section;
+}
+
+function buildRailBoards() {
+  for (const route of RAIL_ROUTES) {
+    const element = el("details", "module");
+
+    element.id = route.id;
+    element.style.setProperty("--board-color", route.color);
+
+    const summary = el("summary");
+    const title = el("span", "rail-title");
+    const dot = el("span", "rail-dot");
+
+    dot.setAttribute("aria-hidden", "true");
+    title.append(dot, document.createTextNode(route.title));
+    summary.appendChild(title);
+
+    const toolbar = el("div", "rail-toolbar");
+    const status = el("p", "rail-status", "展開後讀取預報");
+    const button = el("button", "small-button", "更新預報");
+
+    button.type = "button";
+    button.addEventListener("click", () => void refresh(true));
+
+    toolbar.append(status, button);
+
+    const body = el("div");
+
+    const board = {
+      route,
+      element,
+      status,
+      button,
+      ids: new Set(),
+      cells: []
+    };
+
+    route.segments.forEach((segment, index) => {
+      if (index > 0) {
+        const transfer = el(
+          "div",
+          "rail-transfer",
+          `⇅ ${route.transfer}轉車`
+        );
+
+        transfer.appendChild(el(
+          "small",
+          "",
+          "兩條綫分別顯示到站預報，並非同一班車直通"
+        ));
+
+        body.appendChild(transfer);
+      }
+
+      body.appendChild(buildSegment(route, segment, index, board));
+    });
+
+    element.append(summary, toolbar, body);
+
+    const key = `ray-eta-board-${route.id}-open-v4`;
+    element.open = readStore(key, "false") === "true";
+
+    element.addEventListener("toggle", () => {
+      saveStore(key, String(element.open));
+
+      if (!ready) return;
+
+      renderBoards();
+      renderTraffic();
+
+      if (element.open) void refresh(false);
+    });
+
+    railBoards.push(board);
+    $("railBoards").appendChild(element);
+  }
+}
+
+function renderBoards(now = Date.now()) {
+  for (const board of railBoards) {
+    board.button.disabled = app.offline || app.refreshing;
+
+    if (!board.element.open) continue;
+
+    let received = 0;
+    let issues = 0;
+    let latest = null;
+
+    for (const view of board.cells) {
+      const state = states.get(view.id);
+      const config = LEGS.get(view.id);
+      const reasons = staleReasons(state, now);
+      const stale = reasons.length > 0;
+      const arrivals = currentArrivals(state, now, stale);
+      const first = arrivals[0];
+
+      if (state.receivedAt !== null) {
+        received++;
+        latest = Math.max(latest ?? 0, state.receivedAt);
+      }
+
+      if (stale || state.warning) issues++;
+
+      text(
+        view.time,
+        first
+          ? stale
+            ? `舊 ${hkMinuteFormat.format(first.time)}`
+            : duration(first.time, now)
+          : stale
+            ? "未能更新"
+            : "—"
+      );
+
+      text(
+        view.destination,
+        first
+          ? `往${first.destination || DIR[config.line][view.direction]}`
+          : ""
+      );
+
+      text(
+        view.following,
+        stale
+          ? "預報暫停"
+          : arrivals.length > 1
+            ? "其後 " + arrivals.slice(1, 3)
+                .map(item => duration(item.time, now))
+                .join(" · ")
+            : state.receivedAt === null
+              ? "等候預報"
+              : first
+                ? ""
+                : "暫無預報"
+      );
+
+      view.group.classList.toggle("is-old", stale);
+
+      view.group.classList.toggle(
+        "is-soon",
+        Boolean(
+          first &&
+          !stale &&
+          first.time - now <= 120000
+        )
+      );
+
+      text(view.title, join([
+        `${STATIONS[view.code]}站`,
+        `往${DIR[config.line][view.direction]}`,
+
+        first
+          ? `預計到站 ${hkClockFormat.format(first.time)}`
+          : "暫無預報",
+
+        first?.platform ? `${first.platform}月台` : "",
+        state.warning,
+        ...reasons
+      ]));
+    }
+
+    text(board.status, join([
+      app.offline ? "離線" : app.refreshing ? "更新中…" : "",
+
+      latest !== null
+        ? `最近取得 ${hkClockFormat.format(latest)}`
+        : "",
+
+      received < board.cells.length
+        ? "部分方向等候預報"
+        : "",
+
+      issues ? `${issues} 組方向有提示` : ""
+    ]) || "等候預報");
+  }
+}
+
+/* =========================================================
+   9. 更新程序
    ========================================================= */
 
 async function updateLeg(id, force) {
@@ -2452,7 +2711,10 @@ async function updateLeg(id, force) {
       selectionMessage: ""
     });
 
-    return { ok: true, selection: false };
+    return {
+      ok: true,
+      selection: false
+    };
   } catch (error) {
     if (error instanceof SelectionRequired) {
       Object.assign(state, {
@@ -2465,11 +2727,19 @@ async function updateLeg(id, force) {
         needsSelection: true,
         selectionMessage: error.message
       });
-      return { ok: false, selection: true };
+
+      return {
+        ok: false,
+        selection: true
+      };
     }
 
     state.error = errorText(error);
-    return { ok: false, selection: false };
+
+    return {
+      ok: false,
+      selection: false
+    };
   } finally {
     renderLeg(id);
   }
@@ -2478,13 +2748,22 @@ async function updateLeg(id, force) {
 function updateChrome(now = Date.now()) {
   $("networkNotice").hidden = !app.offline;
   $("refreshButton").disabled = app.offline || app.refreshing;
-  $("refreshButton").setAttribute("aria-label",
-    app.refreshing ? "更新中" : "即刻更新");
 
-  text($("nextRefresh"),
-    app.offline ? "離線"
-      : app.refreshing ? "更新中"
-        : document.hidden ? "暫停更新"
+  $("refreshButton").setAttribute(
+    "aria-label",
+    app.refreshing ? "更新中" : "即刻更新"
+  );
+
+  $("clinics").setAttribute("aria-busy", String(app.refreshing));
+
+  text(
+    $("nextRefresh"),
+    app.offline
+      ? "離線"
+      : app.refreshing
+        ? "更新中"
+        : document.hidden
+          ? "暫停更新"
           : `${Math.max(0, Math.ceil((app.nextAt - now) / 1000))}s 後更新`
   );
 }
@@ -2501,17 +2780,32 @@ async function refresh(force = false) {
     return;
   }
 
-  // 只查目前選中的診所、方向及路線，不查沿途所有站。
-  // ETA 區收起時仍會更新，方便交通狀態及展開後即時查看。
-  const ids = visibleLegIds();
+  const ids = unique([
+    ...railBoards
+      .filter(board => board.element.open)
+      .flatMap(board => [...board.ids]),
+
+    ...visibleLegIds()
+  ]);
+
   app.refreshing = true;
+
   updateChrome();
   renderVisible();
+  renderBoards();
 
   try {
-    const results = await Promise.all(ids.map(id => updateLeg(id, force)));
-    const failed = results.filter(item => !item.ok && !item.selection).length;
-    const selections = results.filter(item => item.selection).length;
+    const results = await Promise.all(
+      ids.map(id => updateLeg(id, force))
+    );
+
+    const failed = results.filter(item =>
+      !item.ok && !item.selection
+    ).length;
+
+    const selections = results.filter(item =>
+      item.selection
+    ).length;
 
     text($("announcement"), join([
       "到站資料更新完成",
@@ -2524,13 +2818,17 @@ async function refresh(force = false) {
   } finally {
     app.refreshing = false;
     app.nextAt = Date.now() + S.refresh;
+
     renderVisible();
+    renderBoards();
     renderTraffic();
     updateChrome();
 
     const queued = app.queued;
     const queuedForce = app.queuedForce;
-    app.queued = app.queuedForce = false;
+
+    app.queued = false;
+    app.queuedForce = false;
 
     if (queued && !app.offline && !document.hidden) {
       void refresh(queuedForce);
@@ -2540,15 +2838,16 @@ async function refresh(force = false) {
 
 function selectionChanged() {
   if (!ready) return;
+
   applyVisibility();
-  renderJourneys();
   renderVisible();
   renderTraffic();
+
   void refresh(false);
 }
 
 /* =========================================================
-   11. 港鐵及道路消息
+   10. 港鐵及道路消息
    ========================================================= */
 
 let roads = [];
@@ -2559,12 +2858,22 @@ let roadReceivedAt = null;
 let trafficSignature = "";
 
 function railMessages(now) {
+  const ids = unique([
+    ...visibleLegIds(),
+
+    ...railBoards
+      .filter(board => board.element.open)
+      .flatMap(board => [...board.ids])
+  ]);
+
   const messages = [];
+
   let monitored = 0;
   let unknown = 0;
 
-  for (const id of visibleLegIds()) {
+  for (const id of ids) {
     const config = LEGS.get(id);
+
     if (config.type !== "mtr") continue;
 
     const state = states.get(id);
@@ -2587,9 +2896,15 @@ function railMessages(now) {
 
   return unique([
     ...messages,
-    unknown ? `${unknown} 組港鐵方向狀態未能確認` : "",
+
+    unknown
+      ? `${unknown} 組港鐵方向狀態未能確認`
+      : "",
+
     monitored && !messages.length && !unknown
-      ? "已讀取的港鐵預報未有延誤提示（唔代表全網正常）" : "",
+      ? "已讀取的港鐵預報未有延誤提示"
+      : "",
+
     !monitored ? "目前方案沒有港鐵" : ""
   ]);
 }
@@ -2599,22 +2914,32 @@ function renderTraffic(now = Date.now()) {
 
   const items = unique([
     app.offline ? "離線 · 以下消息未必為最新" : "",
+
     ...railMessages(now),
-    roadReceivedAt !== null && now - roadReceivedAt > 180000
-      ? "道路消息超過 3 分鐘未更新" : "",
+
+    roadReceivedAt !== null &&
+    now - roadReceivedAt > 180000
+      ? "道路消息超過 3 分鐘未更新"
+      : "",
+
     roadStatus,
     ...roads
   ]);
 
   if (!items.length) items.push("暫無消息");
-  text($("trafficTitle"),
-    `📢 ${items[Math.floor(now / 8000) % items.length]}`);
+
+  text(
+    $("trafficTitle"),
+    `📢 ${items[Math.floor(now / 8000) % items.length]}`
+  );
 
   const signature = JSON.stringify(items);
+
   if (signature !== trafficSignature) {
     $("trafficBody").replaceChildren(
       ...items.map(item => el("p", "", item))
     );
+
     trafficSignature = signature;
   }
 }
@@ -2624,6 +2949,7 @@ async function loadRoads(force = false) {
   if (!force && Date.now() < roadNextAt) return;
 
   roadBusy = true;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), S.timeout);
 
@@ -2637,10 +2963,13 @@ async function loadRoads(force = false) {
       }
     );
 
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
 
     const xml = new DOMParser().parseFromString(
-      await response.text(), "application/xml"
+      await response.text(),
+      "application/xml"
     );
 
     if (xml.querySelector("parsererror")) {
@@ -2648,11 +2977,14 @@ async function loadRoads(force = false) {
     }
 
     const get = (node, tag) =>
-      node.getElementsByTagNameNS("*", tag)[0]?.textContent.trim() || "";
+      node.getElementsByTagNameNS("*", tag)[0]
+        ?.textContent.trim() || "";
 
     roads = unique(
       [...xml.getElementsByTagNameNS("*", "message")]
-        .map(node => get(node, "ChinText") || get(node, "ChinShort"))
+        .map(node =>
+          get(node, "ChinText") || get(node, "ChinShort")
+        )
     );
 
     roadReceivedAt = Date.now();
@@ -2661,20 +2993,24 @@ async function loadRoads(force = false) {
     roadStatus = roads.length
       ? "道路消息更新失敗 · 以下為上次消息"
       : "道路交通消息讀取失敗";
+
     console.warn("交通消息", error);
   } finally {
     clearTimeout(timer);
+
     roadBusy = false;
     roadNextAt = Date.now() + 60000;
+
     renderTraffic();
   }
 }
 
 /* =========================================================
-   12. 香港時間及日出日落
+   11. 香港時間及日出日落
    ========================================================= */
 
 const SUN_KEY = "ray-eta-hk-sun-v1";
+
 let sunDate = "";
 let sunData = null;
 let sunBusy = false;
@@ -2682,40 +3018,59 @@ let sunRetryAt = 0;
 
 function validSun(data, date) {
   if (!data || data.date !== date) return false;
+
   const sunrise = timestamp(data.sunrise);
   const sunset = timestamp(data.sunset);
 
-  return sunrise !== null && sunset !== null &&
+  return sunrise !== null &&
+    sunset !== null &&
     sunrise < sunset &&
     dateKey(new Date(sunrise)) === date &&
     dateKey(new Date(sunset)) === date;
 }
 
 function renderSun() {
-  text($("sunrise"),
-    sunData ? hkMinuteFormat.format(new Date(sunData.sunrise)) : "—");
-  text($("sunset"),
-    sunData ? hkMinuteFormat.format(new Date(sunData.sunset)) : "—");
+  text(
+    $("sunrise"),
+    sunData
+      ? hkMinuteFormat.format(new Date(sunData.sunrise))
+      : "—"
+  );
+
+  text(
+    $("sunset"),
+    sunData
+      ? hkMinuteFormat.format(new Date(sunData.sunset))
+      : "—"
+  );
 }
 
 async function loadSun() {
   if (
-    sunBusy || sunData || app.offline ||
-    document.hidden || Date.now() < sunRetryAt
-  ) return;
+    sunBusy ||
+    sunData ||
+    app.offline ||
+    document.hidden ||
+    Date.now() < sunRetryAt
+  ) {
+    return;
+  }
 
   const requestedDate = sunDate;
+
   sunBusy = true;
   optional($("sunStatus"), "正在讀取日出日落時間…");
 
   try {
     const url = new URL("https://api.sunrise-sunset.org/json");
+
     url.searchParams.set("lat", "22.302711");
     url.searchParams.set("lng", "114.177216");
     url.searchParams.set("date", requestedDate);
     url.searchParams.set("formatted", "0");
 
     const json = await fetchJSON(url.href);
+
     if (json.status !== "OK") {
       throw new Error("日出日落服務暫不可用");
     }
@@ -2730,17 +3085,28 @@ async function loadSun() {
       throw new Error("日出日落格式錯誤");
     }
 
-    if (requestedDate !== sunDate || requestedDate !== dateKey()) return;
+    if (
+      requestedDate !== sunDate ||
+      requestedDate !== dateKey()
+    ) {
+      return;
+    }
 
     sunData = result;
-    writeStore(SUN_KEY, JSON.stringify(result));
+
+    saveStore(SUN_KEY, JSON.stringify(result));
     renderSun();
     optional($("sunStatus"), "");
   } catch (error) {
     if (requestedDate !== sunDate) return;
 
     sunRetryAt = Date.now() + 5 * 60000;
-    optional($("sunStatus"), "暫未能取得日出日落時間 · 稍後再試");
+
+    optional(
+      $("sunStatus"),
+      "暫未能取得日出日落時間 · 稍後再試"
+    );
+
     console.warn("日出日落", error);
   } finally {
     sunBusy = false;
@@ -2752,22 +3118,30 @@ function updateClock() {
 
   const now = new Date();
   const today = dateKey(now);
+
   text($("hkDate"), hkDateFormat.format(now));
   text($("hkClock"), hkClockFormat.format(now));
+
   $("hkClock").dateTime = now.toISOString();
 
   if (today !== sunDate) {
     sunDate = today;
+
     const saved = readObject(SUN_KEY);
+
     sunData = validSun(saved, today) ? saved : null;
     sunRetryAt = 0;
+
     renderSun();
     optional($("sunStatus"), "");
   }
 
   if (!sunData) {
     if (app.offline) {
-      optional($("sunStatus"), "離線 · 暫未有今日的日出日落資料");
+      optional(
+        $("sunStatus"),
+        "離線 · 暫未有今日的日出日落資料"
+      );
     } else {
       void loadSun();
     }
@@ -2775,43 +3149,8 @@ function updateClock() {
 }
 
 /* =========================================================
-   13. 匯出、事件及初始化
+   12. 事件及初始化
    ========================================================= */
-
-function exportData() {
-  let url = "";
-
-  try {
-    const data = {
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      timeZone: "Asia/Hong_Kong",
-      journeySettings,
-      tripRecords,
-      stopPreferences: preferences
-    };
-
-    const blob = new Blob(
-      [JSON.stringify(data, null, 2)],
-      { type: "application/json;charset=utf-8" }
-    );
-
-    url = URL.createObjectURL(blob);
-    const link = el("a");
-    link.href = url;
-    link.download = `ray-commute-${dateKey()}.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
-    text($("exportStatus"), "已準備下載，請查看瀏覽器下載項目。");
-  } catch (error) {
-    text($("exportStatus"), "未能匯出，請檢查瀏覽器下載權限。");
-    console.error("匯出失敗", error);
-  } finally {
-    if (url) setTimeout(() => URL.revokeObjectURL(url), 30000);
-  }
-}
 
 function refreshEverything() {
   void refresh(true);
@@ -2825,27 +3164,22 @@ function refreshEverything() {
 
 function renderAll() {
   const now = Date.now();
+
   updateClock();
-  renderJourneys(now);
   renderVisible(now);
+  renderBoards(now);
   renderTraffic(now);
   updateChrome(now);
-}
-
-function updatePlanControls() {
-  const mode = $("planMode").value;
-  $("planTimeField").hidden = mode === "now";
-  text($("planTimeLabel"),
-    mode === "arrive" ? "指定到達時間（香港）" : "指定出發時間（香港）");
-  renderJourneys();
 }
 
 function bindEvents() {
   document.querySelectorAll(".filter").forEach(button => {
     button.addEventListener("click", () => {
       if (app.filter === button.dataset.clinic) return;
+
       app.filter = button.dataset.clinic;
-      writeStore("ray-eta-clinic-v3", app.filter);
+
+      saveStore("ray-eta-clinic-v3", app.filter);
       selectionChanged();
     });
   });
@@ -2853,19 +3187,22 @@ function bindEvents() {
   document.querySelectorAll(".direction-button").forEach(button => {
     button.addEventListener("click", () => {
       if (app.direction === button.dataset.direction) return;
+
       app.direction = button.dataset.direction;
-      writeStore("ray-eta-ui-direction", app.direction);
+
+      saveStore("ray-eta-ui-direction", app.direction);
       selectionChanged();
     });
   });
 
-  $("planMode").addEventListener("change", updatePlanControls);
-  $("planTime").addEventListener("input", () => renderJourneys());
-  $("refreshButton").addEventListener("click", refreshEverything);
-  $("exportButton").addEventListener("click", exportData);
+  $("refreshButton").addEventListener(
+    "click",
+    refreshEverything
+  );
 
   window.addEventListener("offline", () => {
     app.offline = true;
+
     renderAll();
     text($("announcement"), "已離線，到站倒數暫停");
   });
@@ -2874,6 +3211,7 @@ function bindEvents() {
     app.offline = false;
     sunRetryAt = 0;
     app.nextAt = Date.now();
+
     renderAll();
     refreshEverything();
   });
@@ -2881,7 +3219,9 @@ function bindEvents() {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       app.offline = navigator.onLine === false;
+
       renderAll();
+
       void refresh(false);
       void loadRoads(false);
     } else {
@@ -2891,8 +3231,11 @@ function bindEvents() {
 
   window.addEventListener("pageshow", event => {
     if (!event.persisted) return;
+
     app.offline = navigator.onLine === false;
+
     renderAll();
+
     void refresh(false);
     void loadRoads(false);
   });
@@ -2900,27 +3243,33 @@ function bindEvents() {
 
 function tick() {
   if (!ready || document.hidden) return;
+
   renderAll();
 
   if (!app.offline) {
-    if (!app.refreshing && Date.now() >= app.nextAt) {
+    if (
+      !app.refreshing &&
+      Date.now() >= app.nextAt
+    ) {
       void refresh(false);
     }
+
     void loadRoads(false);
   }
 }
 
 function init() {
-  $("planTime").value = hkInputValue();
-
-  for (const id of LEGS.keys()) ensureState(id);
+  for (const id of LEGS.keys()) {
+    ensureState(id);
+  }
 
   buildClinics();
+  buildRailBoards();
   applyVisibility();
   bindEvents();
 
   ready = true;
-  updatePlanControls();
+
   renderAll();
   setInterval(tick, 1000);
 
@@ -2934,10 +3283,13 @@ try {
   init();
 } catch (error) {
   ready = false;
+
   console.error("頁面初始化失敗", error);
 
-  optional($("fatalError"),
-    "頁面未能啟動。請檢查 HTML 是否完整貼上，或查看瀏覽器 Console。");
+  optional(
+    $("fatalError"),
+    "頁面未能啟動。請檢查 HTML 是否完整貼上，或查看瀏覽器 Console。"
+  );
 
   $("refreshButton").disabled = true;
   text($("nextRefresh"), "未能啟動");
